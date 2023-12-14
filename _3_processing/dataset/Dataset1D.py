@@ -1,25 +1,14 @@
 import torch
 import torch.utils.data as data
+from abc import ABC
+from numpy import ndarray
 from GenericDataStructures import WindowedSensorData
+from typing import List, Tuple
 
-from typing import List
 
-
-class Dataset1D(data.Dataset):
-    """
-    Use the data cut by moving window to generate the dataset of 1d signal.
-    """
-
-    def __init__(self, listData: List[WindowedSensorData]):
-        """
-        Constructor of the dataset.
-
-        :param listData: output of MovingWindow.py
-        """
+class Dataset1D(data.Dataset, ABC):
+    def __init__(self):
         self.listData: list[tuple[torch.Tensor, int]] = []
-        for wData in listData:
-            for oneData in wData.data:
-                self.listData.append((torch.tensor(oneData, dtype=torch.float), wData.label))
 
     def __len__(self):
         return len(self.listData)
@@ -49,3 +38,40 @@ class Dataset1D(data.Dataset):
         import pandas as pd
         count = pd.value_counts([a[1] for a in self.listData])
         return count
+
+
+class WSDHandler(Dataset1D):
+    """
+    Use the data cut by moving window to generate the dataset of 1d signal.
+    """
+
+    def __init__(self, listData: List[WindowedSensorData]):
+        """
+        Constructor of the dataset.
+
+        :param listData: output of MovingWindow.py
+        """
+        super().__init__()
+        for wData in listData:
+            for oneData in wData.data:
+                self.listData.append((torch.tensor(oneData, dtype=torch.float), wData.label))
+
+
+class NdarrayHandler(Dataset1D):
+    """
+    Use the data cut by moving window to generate the dataset of 1d signal.
+    """
+
+    def __init__(self, listData: List[Tuple[ndarray, int]]):
+        """
+        Constructor of the dataset.
+
+        :param listData: output of MovingWindow.py
+        """
+        super().__init__()
+        for array, label in listData:
+            assert array.ndim == 2 or array.ndim == 3
+            if array.ndim == 2:
+                array = array.reshape([array.shape[0], 1, -1])
+            for _ in range(array.shape[0]):
+                self.listData.append((torch.tensor(array[_], dtype=torch.float), label))
