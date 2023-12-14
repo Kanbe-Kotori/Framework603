@@ -157,5 +157,8 @@ _0_rawdata/
 # any test script
 test.py
 
-# any generated imgs
+# any generated files
 *.png
+*.pkl
+*.npy
+*.npz
