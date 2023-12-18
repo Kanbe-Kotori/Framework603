@@ -27,7 +27,7 @@ def trainAndTest(trainDataset, testDataset, clsModel: nn.Module, trainEpoch):
             loss.backward()
             optimizer.step()
             (_, outputType) = torch.max(modelOutputs.data, 1)
-            correctCount += (outputType == label.data).sum()
+            correctCount += torch.eq(outputType, label).sum().item()
             lossCount += loss
         if epoch % 10 == 0:
             print('epoch ' + str(epoch) + ' correct rate:' + str(100 * correctCount / len(trainDataset)) + '%')
@@ -40,7 +40,7 @@ def trainAndTest(trainDataset, testDataset, clsModel: nn.Module, trainEpoch):
             (feature, label) = (feature.cuda(), label.cuda())
         modelOutputs = clsModel(feature)
         (_, outputType) = torch.max(modelOutputs.data, 1)
-        correctCount += (outputType == label.data).sum().item()
+        correctCount += torch.eq(outputType, label).sum().item()
     testAcc = correctCount / len(testDataset)
     return testAcc
 

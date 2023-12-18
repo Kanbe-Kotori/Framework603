@@ -1,12 +1,11 @@
 import torch
 import torch.utils.data as data
-from abc import ABC
 from numpy import ndarray
 from GenericDataStructures import WindowedSensorData
 from typing import List, Tuple
 
 
-class Dataset1D(data.Dataset, ABC):
+class Dataset1D(data.Dataset):
     def __init__(self):
         self.listData: list[tuple[torch.Tensor, int]] = []
 
@@ -38,6 +37,12 @@ class Dataset1D(data.Dataset, ABC):
         import pandas as pd
         count = pd.value_counts([a[1] for a in self.listData])
         return count
+
+
+def merge(dataset1: Dataset1D, dataset2: Dataset1D):
+    newDataset = Dataset1D()
+    newDataset.listData = dataset1.listData + dataset2.listData
+    return newDataset
 
 
 class WSDHandler(Dataset1D):
