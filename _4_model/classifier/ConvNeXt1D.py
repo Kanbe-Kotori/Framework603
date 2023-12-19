@@ -129,3 +129,11 @@ class ConvNeXt1D(nn.Module):
         :return: model prediction result.
         """
         return self.fc(z)
+
+
+# Generic usages:
+# Tiny:  [3, 3,  9, 3], [96, 192, 384, 768]
+# Small: [3, 3, 27, 3], [96, 192, 384, 768]
+# Base:  [3, 3, 27, 3], [128, 256, 512, 1024]
+# Large: [3, 3, 27, 3], [192, 384, 768, 1536]
+# XL:    [3, 3, 27, 3], [256, 512, 1024, 2048]
