@@ -244,8 +244,8 @@ if __name__ == '__main__':
     trainData = [MW.fixedNumber(cwru, 512, 320, 0, 0.8) for cwru in normalizedData]
     testData = [MW.fixedNumber(cwru, 512, 80, 0.8, 1) for cwru in normalizedData]
 
-    trainDataset = Dataset1D.WSDHandler(trainData)
-    testDataset = Dataset1D.WSDHandler(testData)
+    trainDataset = Dataset1D.SDHandler(trainData)
+    testDataset = Dataset1D.SDHandler(testData)
 
     train(trainDataset, epochs=10000, inspectionPath='./result/acgan/inspection', inspectionInterval=5000,
           modelPath='./result/acgan/model/', modelInterval=1000)

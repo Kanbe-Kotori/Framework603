@@ -32,3 +32,25 @@ class WindowedSensorData:
 
         self.data: List[ndarray] = data
         self.label: int = label
+
+    def __len__(self):
+        return len(self.data)
+
+
+class DiffedSensorData:
+    def __init__(self, data: List[ndarray], label: int):
+        assert len(data) > 0
+        assert all(arr.ndim == 3 for arr in data)
+        self.numNode: int = data[0].shape[0]
+        self.numLength: int = data[0].shape[1]
+        self.numDiff: int = data[0].shape[2]
+        for item in data:
+            assert item.shape[0] == self.numNode
+            assert item.shape[1] == self.numLength
+            assert item.shape[2] == self.numDiff
+
+        self.data: List[ndarray] = data
+        self.label: int = label
+
+    def __len__(self):
+        return len(self.data)

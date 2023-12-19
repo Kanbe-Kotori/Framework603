@@ -2,7 +2,7 @@ import os
 import numpy
 from numpy import ndarray
 from pathlib import Path
-from typing import Union, List, Dict
+from typing import Union, List, Dict, Tuple
 
 from GenericDataStructures import RawSensorData
 
@@ -116,6 +116,39 @@ def serialize(wr2021: WR2021DataStructure, unusedSensor: Union[str, List[str], N
     return RawSensorData(arrData, wr2021.faultType)
 
 
+def getAdjMatrix(unusedSensor: Union[str, List[str], None] = None) -> ndarray:
+    """
+    Get priority adjacency matrix of the set.
+
+    :param unusedSensor: sensors that will be ignored, default None.
+    :return: adjacency matrix.
+    """
+    allSensors = ['v1', 'v2', 'v3', 'v4', 'E1', 'E2', 'E3', 'E4', 'T1', 'T2', 'T3', 'T4',
+                  'ax', 'ay', 'az', 'wx', 'wy', 'wz']
+    conns: List[Tuple[str, str]] = [
+        ('v1', 'v2'), ('v1', 'v3'), ('v1', 'v4'), ('v2', 'v3'), ('v2', 'v4'), ('v3', 'v4'),
+        ('v1', 'E1'), ('v2', 'E2'), ('v3', 'E3'), ('v4', 'E4'),
+        ('ax', 'T1'), ('ax', 'T2'), ('ax', 'T3'), ('ax', 'T4'),
+        ('ay', 'T1'), ('ay', 'T2'), ('ay', 'T3'), ('ay', 'T4'),
+        ('wz', 'v1'), ('wz', 'v2'), ('wz', 'v3'), ('wz', 'v4'),
+        ('wz', 'T1'), ('wz', 'T2'), ('wz', 'T3'), ('wz', 'T4')
+    ]
+
+    if unusedSensor is None:
+        unusedSensor = []
+    elif type(unusedSensor) is str:
+        unusedSensor = [unusedSensor]
+    usedSensor = [s for s in allSensors if s not in unusedSensor]
+
+    matrix = numpy.eye(len(usedSensor))
+    for n1, n2 in conns:
+        if n1 in usedSensor and n2 in usedSensor:
+            i = usedSensor.index(n1)
+            j = usedSensor.index(n2)
+            matrix[i][j] = matrix[j][i] = 1
+    return matrix
+
+
 if __name__ == '__main__':
     # Read all data
     datas = readAll()
@@ -125,3 +158,6 @@ if __name__ == '__main__':
         raw = serialize(data, ['E1', 'E2', 'E3', 'E4'])
         # Print rest number of sensors
         print(raw.numChannel)
+
+    # Print adjacency matrix
+    print(getAdjMatrix())

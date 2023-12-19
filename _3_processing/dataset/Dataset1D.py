@@ -1,8 +1,8 @@
 import torch
 import torch.utils.data as data
 from numpy import ndarray
-from GenericDataStructures import WindowedSensorData
-from typing import List, Tuple
+from GenericDataStructures import WindowedSensorData, DiffedSensorData
+from typing import List, Tuple, Union
 
 
 class Dataset1D(data.Dataset):
@@ -45,21 +45,21 @@ def merge(dataset1: Dataset1D, dataset2: Dataset1D):
     return newDataset
 
 
-class WSDHandler(Dataset1D):
+class SDHandler(Dataset1D):
     """
-    Use the data cut by moving window to generate the dataset of 1d signal.
+    Use sensor data to generate the dataset of 1d signal.
     """
 
-    def __init__(self, listData: List[WindowedSensorData]):
+    def __init__(self, listData: List[Union[WindowedSensorData, DiffedSensorData]]):
         """
         Constructor of the dataset.
 
         :param listData: output of MovingWindow.py
         """
         super().__init__()
-        for wData in listData:
-            for oneData in wData.data:
-                self.listData.append((torch.tensor(oneData, dtype=torch.float), wData.label))
+        for sData in listData:
+            for oneData in sData.data:
+                self.listData.append((torch.tensor(oneData, dtype=torch.float), sData.label))
 
 
 class NdarrayHandler(Dataset1D):

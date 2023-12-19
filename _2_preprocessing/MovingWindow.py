@@ -87,7 +87,9 @@ if __name__ == '__main__':
 
     fullData = [WR.serialize(data, unusedSensor=['E1', 'E2', 'E3', 'E4']) for data in WR.readAll()]
     nData, _ = N.scaleNormAll(fullData)
+    # Show how to slide windows on data
     wData = [fixedNumber(data, 128, 5) for data in nData]
+    # Show some results
     for w in wData:
         for i, singleWave in enumerate(w.data):
             Wave.multiSensor(singleWave, './result', '{}_{}'.format(w.label, i), tickDivisor=100, tickRange=1)
