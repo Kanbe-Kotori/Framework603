@@ -72,8 +72,8 @@ class STDGCN(nn.Module):
             nn.AdaptiveAvgPool2d((1, None)),
             nn.Flatten()
         )
-        self.fc = nn.Linear(numNode * 16, 512)
-        self.output = nn.Linear(512, numClass)
+        self.fc = nn.Linear(numNode * 16, 256)
+        self.output = nn.Linear(256, numClass)
 
     def forward(self, x):
         """
@@ -98,3 +98,83 @@ class STDGCN(nn.Module):
         x = self.pooling(x)
         z = self.fc(x)
         return z
+
+
+if __name__ == '__main__':
+    """
+    Show how to use this
+    """
+    import _1_dataloading.WR2021DataManager as WR2021
+    import _2_preprocessing.Normalization as N
+    import _2_preprocessing.MovingWindow as MW
+    import _2_preprocessing.Difference as D
+    import _2_preprocessing.GraphUtils as G
+    import _3_processing.dataset.Dataset1D as Dataset
+
+    GPU: bool = torch.cuda.is_available()
+
+    fullData = [WR2021.serialize(data) for data in WR2021.readAll()]
+    normalizedData, _, _ = N.rangeNormAll(fullData, -1, 1)
+
+    samples = [MW.noOverLap(nData, 100) for nData in normalizedData]
+    samples = [D.nOrderDiff(w, 4) for w in samples]
+    dataset = Dataset.SDHandler(samples)
+
+    trainDataset, testDataset = Dataset.split(dataset, 0.7)
+    # print(trainDataset.count())
+    # print(testDataset.count())
+
+    # trainSamples = numpy.load('../../_0_rawdata/WR2021_processed/x_train.npy')
+    # testSamples = numpy.load('../../_0_rawdata/WR2021_processed/x_test.npy')
+    #
+    # trainSamples = [D.nOrderDiffSingle(x, 4) for x in trainSamples]
+    # testSamples = [D.nOrderDiffSingle(x, 4) for x in testSamples]
+    #
+    # trainLabels = numpy.load('../../_0_rawdata/WR2021_processed/y_train.npy')
+    # testLabels = numpy.load('../../_0_rawdata/WR2021_processed/y_test.npy')
+    #
+    # trainDataset = Dataset.NdarrayHandler(list(zip(trainSamples, trainLabels)), False)
+    # testDataset = Dataset.NdarrayHandler(list(zip(testSamples, testLabels)), False)
+    # print(trainDataset.count())
+    # print(testDataset.count())
+
+    adjMatrix = G.degreeNorm(WR2021.getAdjMatrix())
+    model = STDGCN(18, 5, 6, adjMatrix)
+
+    costFunc = nn.CrossEntropyLoss()
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.001, weight_decay=5e-4)
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [80, 160, 240], gamma=0.5)
+
+    if GPU:
+        model.cuda()
+        costFunc.cuda()
+
+    model.train()
+    for epoch in range(1, 301):
+        correctCount, lossCount = 0, 0
+        for (feature, label) in trainDataset.getLoader(64):
+            if GPU:
+                (feature, label) = (feature.cuda(), label.cuda())
+            optimizer.zero_grad()
+            modelOutputs = model(feature)
+            loss = costFunc(modelOutputs, label)
+            loss.backward()
+            optimizer.step()
+            (_, outputType) = torch.max(modelOutputs.data, 1)
+            correctCount += torch.eq(outputType, label).sum().item()
+            lossCount += loss
+        if epoch % 100 == 0:
+            print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(trainDataset)))
+            print('loss: {:.3f}'.format(lossCount))
+        scheduler.step()
+
+    model.eval()
+    correctCount = 0
+    for (feature, label) in testDataset.getLoader(64):
+        if GPU:
+            (feature, label) = (feature.cuda(), label.cuda())
+        modelOutputs = model(feature)
+        (_, outputType) = torch.max(modelOutputs, 1)
+        correctCount += torch.eq(outputType, label).sum().item()
+    testAcc = correctCount / len(testDataset)
+    print(testAcc)

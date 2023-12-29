@@ -1,3 +1,4 @@
+import random
 import torch
 import torch.utils.data as data
 from numpy import ndarray
@@ -39,10 +40,36 @@ class Dataset1D(data.Dataset):
         return count
 
 
-def merge(dataset1: Dataset1D, dataset2: Dataset1D):
+def merge(dataset1: Dataset1D, dataset2: Dataset1D) -> Dataset1D:
+    """
+    Merge two datasets into one.
+
+    :param dataset1: dataset 1.
+    :param dataset2: dataset 2.
+    :return: merged dataset.
+    """
     newDataset = Dataset1D()
     newDataset.listData = dataset1.listData + dataset2.listData
     return newDataset
+
+
+def split(dataset: Dataset1D, ratio: float) -> Tuple[Dataset1D, Dataset1D]:
+    """
+    Randomly split one dataset into two.
+    Can only be used for NO-OVERLAP windowed data, otherwise information leakage will occur.
+
+    :param dataset: dataset to be split.
+    :param ratio: split ratio.
+    :return: two datasets with specified proportions.
+    """
+    dataset1 = Dataset1D()
+    dataset2 = Dataset1D()
+    shuffledData = dataset.listData.copy()
+    random.shuffle(shuffledData)
+    index = int(len(shuffledData) * ratio)
+    dataset1.listData = shuffledData[:index]
+    dataset2.listData = shuffledData[index:]
+    return dataset1, dataset2
 
 
 class SDHandler(Dataset1D):
@@ -67,7 +94,7 @@ class NdarrayHandler(Dataset1D):
     Use the data cut by moving window to generate the dataset of 1d signal.
     """
 
-    def __init__(self, listData: List[Tuple[ndarray, int]]):
+    def __init__(self, listData: List[Tuple[ndarray, int]], multiSampleInArray=True):
         """
         Constructor of the dataset.
 
@@ -78,5 +105,8 @@ class NdarrayHandler(Dataset1D):
             assert array.ndim == 2 or array.ndim == 3
             if array.ndim == 2:
                 array = array.reshape([array.shape[0], 1, -1])
-            for _ in range(array.shape[0]):
-                self.listData.append((torch.tensor(array[_], dtype=torch.float), label))
+            if multiSampleInArray:
+                for _ in range(array.shape[0]):
+                    self.listData.append((torch.tensor(array[_], dtype=torch.float), label))
+            else:
+                self.listData.append((torch.tensor(array, dtype=torch.float), int(label)))

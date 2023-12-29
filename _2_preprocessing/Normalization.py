@@ -29,10 +29,38 @@ def rangeNorm(sensorData: RawSensorData, rangeMin: float = 0, rangeMax: float = 
     :return: transformed data.
     """
     arr = sensorData.data
-    arrMin = arr.min(axis=1, keepdims=True)
-    arrMax = arr.max(axis=1, keepdims=True)
+    arrMin = numpy.min(arr, axis=1, keepdims=True)
+    arrMax = numpy.max(arr, axis=1, keepdims=True)
     sensorData.data = rangeMin + (arr - arrMin) * (rangeMax - rangeMin) / (arrMax - arrMin)
     return sensorData
+
+
+def rangeNormAll(sensorDatas: List[RawSensorData], rangeMin: float = 0, rangeMax: float = 1) \
+        -> Tuple[List[RawSensorData], ndarray, ndarray]:
+    """
+    Perform range normalization on each channel of a RawSensorData object.
+    This method will alter the values of the object.
+
+    :param sensorDatas: a list of RawSensorData objects.
+    :param rangeMin: min value.
+    :param rangeMax: max value.
+    :return: transformed data.
+    """
+    assert len(sensorDatas) > 0
+
+    arrMin = numpy.zeros([sensorDatas[0].numChannel, 1]) + numpy.inf
+    arrMax = numpy.zeros([sensorDatas[0].numChannel, 1]) - numpy.inf
+
+    for s in sensorDatas:
+        sMax = numpy.max(s.data, axis=1, keepdims=True)
+        sMin = numpy.min(s.data, axis=1, keepdims=True)
+        arrMax = numpy.maximum(arrMax, sMax)
+        arrMin = numpy.minimum(arrMin, sMin)
+
+    for s in sensorDatas:
+        s.data = (s.data - arrMin) * (rangeMax - rangeMin) / (arrMax - arrMin) + rangeMin
+
+    return sensorDatas, arrMin, arrMax
 
 
 def scaleNorm(sensorData: RawSensorData, scale: ndarray) -> RawSensorData:

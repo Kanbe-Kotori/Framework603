@@ -7,13 +7,25 @@ def nOrderDiff(windowedData: WindowedSensorData, order: int) -> DiffedSensorData
     assert order > 0
     listData = []
     for data in windowedData.data:
-        listDiffedData = [data]
+        diffedData = numpy.zeros([windowedData.numChannel, windowedData.numLength, order+1])
+        diffedData[:, :, 0] = data
+        orderData = data
         for o in range(order):
-            diffedData = numpy.diff(listDiffedData[-1], axis=1)
-            diffedData = numpy.pad(diffedData, ((0, 0), (0, 1)), mode='constant', constant_values=0)
-            listDiffedData.append(diffedData)
-        listData.append(numpy.stack(listDiffedData, axis=2))
+            orderData = numpy.diff(orderData, axis=1)
+            diffedData[:, :orderData.shape[1], o+1] = orderData
+        listData.append(diffedData)
     return DiffedSensorData(listData, windowedData.label)
+
+
+def nOrderDiffSingle(array: ndarray, order: int) -> ndarray:
+    assert array.ndim == 2
+    diffedData = numpy.zeros([array.shape[0], array.shape[1], order+1])
+    diffedData[:, :, 0] = array
+    orderData = array
+    for o in range(order):
+        orderData = numpy.diff(orderData, axis=1)
+        diffedData[:, :orderData.shape[1], o+1] = orderData
+    return diffedData
 
 
 if __name__ == '__main__':
