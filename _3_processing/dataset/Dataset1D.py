@@ -53,15 +53,18 @@ def merge(dataset1: Dataset1D, dataset2: Dataset1D) -> Dataset1D:
     return newDataset
 
 
-def split(dataset: Dataset1D, ratio: float) -> Tuple[Dataset1D, Dataset1D]:
+def split(dataset: Dataset1D, ratio: float, seed=None) -> Tuple[Dataset1D, Dataset1D]:
     """
     Randomly split one dataset into two.
     Can only be used for NO-OVERLAP windowed data, otherwise information leakage will occur.
 
     :param dataset: dataset to be split.
     :param ratio: split ratio.
+    :param seed: random seed.
     :return: two datasets with specified proportions.
     """
+    if seed is not None:
+        random.seed(seed)
     dataset1 = Dataset1D()
     dataset2 = Dataset1D()
     shuffledData = dataset.listData.copy()

@@ -18,7 +18,14 @@ def zNorm(sensorData: RawSensorData) -> RawSensorData:
     return sensorData
 
 
-def rangeNorm(sensorData: RawSensorData, rangeMin: float = 0, rangeMax: float = 1) -> RawSensorData:
+def rangeNorm(sensorData: RawSensorData, dataMin: ndarray, dataMax: ndarray,
+              rangeMin: float = 0, rangeMax: float = 1) -> RawSensorData:
+    sensorData.data = rangeMin + (sensorData.data - dataMin) * (rangeMax - rangeMin) / (dataMax - dataMin)
+    sensorData.data = numpy.clip(sensorData.data, a_min=rangeMin, a_max=rangeMax)
+    return sensorData
+
+
+def rangeNormAuto(sensorData: RawSensorData, rangeMin: float = 0, rangeMax: float = 1) -> RawSensorData:
     """
     Perform range normalization on each channel of a RawSensorData object.
     This method will alter the values of the object.
