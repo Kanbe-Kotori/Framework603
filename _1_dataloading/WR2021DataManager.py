@@ -10,7 +10,7 @@ from GenericDataStructures import RawSensorData
 rootPath: str = os.path.join(Path(__file__).parent.parent, '_0_rawdata', 'WR2021')
 
 
-class WR2021DataStructure:
+class WRDataStructure:
     """
     Data structure used to store data in a single txt file in memory.
 
@@ -25,7 +25,7 @@ class WR2021DataStructure:
         self.faultType: int = -1
         # Dict of vibration signal data.
         self.dictData: Dict[str, ndarray] = dict()
-        # type of sensors. 'v*' for wheel velocity, 'E*' for Encoder pulse, 'T*' for Motor torque,
+        # Type of sensors. 'v*' for wheel velocity, 'E*' for Encoder pulse, 'T*' for Motor torque,
         # 'a*' for acceleration, and 'w*' for angular velocity.
         self.sensors: List[str] = ['v1', 'v2', 'v3', 'v4', 'E1', 'E2', 'E3', 'E4', 'T1', 'T2', 'T3', 'T4',
                                    'ax', 'ay', 'az', 'wx', 'wy', 'wz']
@@ -41,14 +41,14 @@ class WR2021DataStructure:
         )
 
 
-def readFile(fileName: str) -> WR2021DataStructure:
+def readFile(fileName: str) -> WRDataStructure:
     """
     Read data from a single txt file.
 
     :param fileName: file name
-    :returns: an initialized Robot2021Data object
+    :returns: an initialized WRDataStructure object
     """
-    robot2021data = WR2021DataStructure()
+    robot2021data = WRDataStructure()
 
     if 'duanchi' in fileName:
         robot2021data.faultType = 1
@@ -73,36 +73,36 @@ def readFile(fileName: str) -> WR2021DataStructure:
     return robot2021data
 
 
-def readAll() -> List[WR2021DataStructure]:
+def readAll() -> List[WRDataStructure]:
     """
     Read all readable data into memory.
     This means that all sensor data for all faults will be used.
 
-    :return: List of Robot2021Data of all file
+    :return: List of WRDataStructure of all file
     """
-    listData: List[WR2021DataStructure] = []
+    listData: List[WRDataStructure] = []
     for name in os.listdir(rootPath):
         listData.append(readFile(name))
     return listData
 
 
-def labeledFault(labelType: Union[int, List[int]]) -> List[WR2021DataStructure]:
+def labeledFault(labelType: Union[int, List[int]]) -> List[WRDataStructure]:
     """
     Read all data with one certain type of fault into memory.
 
     :param labelType: type of fault, 0-5 (0 for baseline), both single int and list accepted.
-    :return: list of Bearing6205Data (actually 2 files in total)
+    :return: list of WRDataStructure (actually 2 files in total)
     """
     if type(labelType) is int:
         labelType = [labelType]
     return [x for x in readAll() if x.faultType in labelType]
 
 
-def serialize(wr2021: WR2021DataStructure, unusedSensor: Union[str, List[str], None] = None) -> RawSensorData:
+def serialize(wr: WRDataStructure, unusedSensor: Union[str, List[str], None] = None) -> RawSensorData:
     """
-    serialize a WR2021DataStructure object into a RawSensorData object.
+    serialize a WRDataStructure object into a RawSensorData object.
 
-    :param wr2021: a WR2021DataStructure object
+    :param wr: a WRDataStructure object
     :param unusedSensor: sensors that will be ignored, default None.
     :return: a RawSensorData object.
     """
@@ -111,9 +111,9 @@ def serialize(wr2021: WR2021DataStructure, unusedSensor: Union[str, List[str], N
     elif type(unusedSensor) is str:
         unusedSensor = [unusedSensor]
 
-    listData = [wr2021.dictData[key] for key in wr2021.dictData.keys() if key not in unusedSensor]
+    listData = [wr.dictData[key] for key in wr.dictData.keys() if key not in unusedSensor]
     arrData = numpy.vstack(listData)
-    return RawSensorData(arrData, wr2021.faultType)
+    return RawSensorData(arrData, wr.faultType)
 
 
 def getAdjMatrix(unusedSensor: Union[str, List[str], None] = None) -> ndarray:
