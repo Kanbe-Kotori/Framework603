@@ -138,6 +138,9 @@ if __name__ == '__main__':
     # print(trainDataset.count())
     # print(testDataset.count())
 
+    trainDataLoader = trainDataset.getLoader(64)
+    testDataLoader = testDataset.getLoader(64)
+
     adjMatrix = G.degreeNorm(WR2021.getAdjMatrix())
     model = STDGCN(18, 5, 6, adjMatrix)
 
@@ -152,7 +155,7 @@ if __name__ == '__main__':
     model.train()
     for epoch in range(1, 301):
         correctCount, lossCount = 0, 0
-        for (feature, label) in trainDataset.getLoader(64):
+        for (feature, label) in trainDataLoader:
             if GPU:
                 (feature, label) = (feature.cuda(), label.cuda())
             optimizer.zero_grad()
@@ -170,7 +173,7 @@ if __name__ == '__main__':
 
     model.eval()
     correctCount = 0
-    for (feature, label) in testDataset.getLoader(64):
+    for (feature, label) in testDataLoader:
         if GPU:
             (feature, label) = (feature.cuda(), label.cuda())
         modelOutputs = model(feature)
