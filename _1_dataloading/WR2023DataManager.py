@@ -4,7 +4,7 @@ from numpy import ndarray
 from pathlib import Path
 from typing import Union, List, Dict, Tuple
 
-from WR2021DataManager import WRDataStructure
+from _1_dataloading.WR2021DataManager import WRDataStructure
 from GenericDataStructures import RawSensorData
 
 # Absolute root path
@@ -115,6 +115,12 @@ def serialize(wr: WRDataStructure, unusedSensor: Union[str, List[str], None] = N
     listData = [wr.dictData[key] for key in wr.dictData.keys() if key not in unusedSensor]
     arrData = numpy.vstack(listData)
     return RawSensorData(arrData, wr.faultType)
+
+
+def getDataRange() -> Tuple[ndarray, ndarray]:
+    rangeMin = numpy.array([-1600.]*4 + [0.] *  4 + [-3.]*4 + [-0.15]*3 + [-5.]*2 + [-70]).reshape([-1, 1])
+    rangeMax = numpy.array([ 1600.]*4 + [8191.]*4 + [ 3.]*4 + [ 0.15]*3 + [ 5.]*2 + [ 70]).reshape([-1, 1])
+    return rangeMin, rangeMax
 
 
 if __name__ == '__main__':
