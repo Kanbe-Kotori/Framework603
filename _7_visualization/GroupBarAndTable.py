@@ -3,8 +3,10 @@ import matplotlib.pyplot as plt
 import pandas
 import numpy
 
+from typing import List
 
-def render(xTicks: list[str], yLabels: list[str], yData: list[list[float]], yColors: list[str]):
+
+def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yColors: List[str]):
     """
     Generate a grouped bar chart and a table below it (as x ticks), based on the input data and color.
     To avoid having too many method parameters, some parameters have been hardcoded in the method.

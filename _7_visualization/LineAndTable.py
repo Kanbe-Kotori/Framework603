@@ -2,8 +2,10 @@ import os
 import numpy
 import matplotlib.pyplot as plt
 
+from typing import List
 
-def render(xTicks: list[str], yLabels: list[str], yData: list[list[float]], yColors: list[str], yMarkers: list[str]):
+
+def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yColors: List[str], yMarkers: List[str]):
     """
     Generate a line chart and a table below it (as x ticks), based on the input data and color.
     To avoid having too many method parameters, some parameters have been hardcoded in the method.

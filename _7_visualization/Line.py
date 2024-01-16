@@ -2,8 +2,10 @@ import os
 import numpy
 import matplotlib.pyplot as plt
 
+from typing import List
 
-def render(xTicks: list[str], yLabels: list[str], yData: list[list[float]], yColors: list[str], yMarkers: list[str]):
+
+def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yColors: List[str], yMarkers: List[str]):
     """
     Generate a line chart based on the input data and color.
     To avoid having too many method parameters, some parameters have been hardcoded in the method.
@@ -46,7 +48,7 @@ def render(xTicks: list[str], yLabels: list[str], yData: list[list[float]], yCol
     plt.savefig('./render/line.png')
 
 
-def renderTable(xHeaders: list[str], yHeaders: list[str], yData: list[list[float]]):
+def renderTable(xHeaders: List[str], yHeaders: List[str], yData: List[List[float]]):
     """
     Generate the table corresponding to the line chart.
     It is more recommended to use LineAndTable.py if the table is not used alone.
