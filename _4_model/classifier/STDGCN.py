@@ -101,9 +101,6 @@ class STDGCN(nn.Module):
 
 
 if __name__ == '__main__':
-    """
-    Show how to use this
-    """
     import _1_dataloading.WR2021DataManager as WR2021
     import _2_preprocessing.Normalization as N
     import _2_preprocessing.MovingWindow as MW
@@ -113,6 +110,7 @@ if __name__ == '__main__':
 
     GPU: bool = torch.cuda.is_available()
 
+    # Generate dataset from raw data
     fullData = [WR2021.serialize(data) for data in WR2021.readAll()]
     normalizedData, _, _ = N.rangeNormAll(fullData, -1, 1)
 
@@ -124,6 +122,7 @@ if __name__ == '__main__':
     # print(trainDataset.count())
     # print(testDataset.count())
 
+    # Or: Directly read processed data
     # trainSamples = numpy.load('../../_0_rawdata/WR2021_processed/x_train.npy')
     # testSamples = numpy.load('../../_0_rawdata/WR2021_processed/x_test.npy')
     #
