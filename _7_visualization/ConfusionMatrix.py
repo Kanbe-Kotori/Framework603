@@ -1,16 +1,19 @@
-from numpy import ndarray
 import matplotlib.pyplot as plt
 import seaborn as sb
+import torch
 
 
-def render(matrix: ndarray, savePath=None):
+def render(matrix: torch.Tensor, doNormalize: bool = True, savePath=None):
     """
     Render the confusion matrix.
 
-    :param matrix: the ndarray of confusion matrix.
+    :param matrix: the confusion matrix.
+    :param doNormalize: whether do normalize.
     :param savePath: save path for the rendered image, None for directly display without saving.
     :return: nil
     """
+    if doNormalize:
+        matrix = normalize(matrix)
     sb.set(rc={"font.sans-serif": 'Times New Roman'})
     sb.set(rc={"font.size": 24})
     plt.figure(figsize=[10, 8])
@@ -40,13 +43,17 @@ def updateMatrix(preds, labels, matrix):
     return matrix
 
 
+def normalize(matrix):
+    actualNum = torch.sum(matrix, dim=1)
+    matrix = matrix / actualNum
+    return matrix
+
+
 if __name__ == '__main__':
     import _1_dataloading.CWRUDataManager as CWRU
     import _2_preprocessing.MovingWindow as MW
     import _3_processing.dataset.Dataset1D as Dataset
     import _4_model.classifier.ResNet1D as ResNet
-
-    import torch
 
     fullData = [CWRU.serializeDE(cwru) for cwru in CWRU.general12kSet(1)]
     trainData = [MW.noOverLap(data, 512, 0, 0.7) for data in fullData]
@@ -96,4 +103,4 @@ if __name__ == '__main__':
     print('test correct rate:' + str(rate))
     print(confusionMatrix)
 
-    render(confusionMatrix, './render/cm.png')
+    render(confusionMatrix, savePath='./render/cm.png')
