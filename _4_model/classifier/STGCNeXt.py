@@ -175,7 +175,6 @@ if __name__ == '__main__':
     import _2_preprocessing.Difference as D
     import _2_preprocessing.GraphUtils as G
     import _3_processing.dataset.Dataset1D as Dataset
-    import _4_model.classifier.STDGCN as STDGCN
 
     GPU: bool = torch.cuda.is_available()
 
@@ -213,8 +212,6 @@ if __name__ == '__main__':
 
     adjMatrix = G.degreeNorm(WR2021.getAdjMatrix())
     model = STGCNeXt(18, 1, 8, adjMatrix)
-    # model = STDGCN.STDGCN(18, 5, 8, adjMatrix)
-
     # model.load_state_dict(torch.load('./stgcnext/4/300_93.17.pkl'))
 
     costFunc = nn.CrossEntropyLoss()
