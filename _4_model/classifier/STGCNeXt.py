@@ -135,6 +135,14 @@ class STGCNeXt(nn.Module):
         :param x: [Batch, Node, Length, Diff]
         :return: numClass
         """
+        z = self.latent(x)
+        return self.output(z)
+
+    def latent(self, x):
+        """
+        :param x: [Batch, Node, Length, Diff]
+        :return: feature before output layer.
+        """
         x = x.permute(0, 3, 1, 2)
         x = self.conv1(x)
         x = x.permute(0, 2, 3, 1)
@@ -150,18 +158,6 @@ class STGCNeXt(nn.Module):
         x = x.permute(0, 2, 3, 1)
         x = self.block3(x, self.matrix)
 
-        x = self.pooling(x)
-        z = self.fc(x)
-        return self.output(z)
-
-    def outputFeature(self, x):
-        """
-        :param x: [Batch, Node, Length, Diff]
-        :return: feature before output layer.
-        """
-        x = self.block1(x, self.matrix)
-        x = self.block2(x, self.matrix)
-        x = self.block3(x)
         x = self.pooling(x)
         z = self.fc(x)
         return z

@@ -72,6 +72,9 @@ class STDGCN(nn.Module):
             nn.AdaptiveAvgPool2d((1, None)),
             nn.Flatten()
         )
+        # I really didn't make a mistake here. That's how it works in the source code.
+        # It's two layers of FC with NO activation function in the middle -
+        # which is equivalent to one layer of FC.
         self.fc = nn.Linear(numNode * 16, 512)
         self.output = nn.Linear(512, numClass)
 
@@ -80,14 +83,10 @@ class STDGCN(nn.Module):
         :param x: [Batch, Node, Length, Diff]
         :return: numClass
         """
-        x = self.block1(x, self.matrix)
-        x = self.block2(x, self.matrix)
-        x = self.block3(x)
-        x = self.pooling(x)
-        z = self.fc(x)
+        z = self.latent(x)
         return self.output(z)
 
-    def outputFeature(self, x):
+    def latent(self, x):
         """
         :param x: [Batch, Node, Length, Diff]
         :return: feature before output layer.
