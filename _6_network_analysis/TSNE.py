@@ -1,35 +1,36 @@
 import os.path
-
+import warnings
 import numpy
 import matplotlib.pyplot as plt
 from sklearn.manifold import TSNE
-from typing import List
 
 
 map_color = {10: 'k', 0: 'gray',
              1: 'r', 2: 'orange', 3: 'yellow', 4: 'lime', 5: 'g', 6: 'cyan', 7: 'b', 8: 'blueviolet', 9: 'pink'}
 
 
-def execute(features, labels, title=None):
+def execute(features, labels, fileName=None, title=None):
     """
     Plot TSNE image with given data and label.
 
     :param features: a 2D array with the shape of (N, M), representing N samples with M features each.
     :param labels: list of N labels.
+    :param fileName: name of the saved image. Default None for datetime.
     :param title: title of the generated img, default None for no title.
     :return: nil
     """
+    warnings.filterwarnings("ignore", category=FutureWarning)
     tsne = TSNE(n_components=2, init='pca', random_state=0)
     # The number of types of labels to be classified.
     class_num = len(numpy.unique(labels))
     print('Total class types: ' + str(class_num))
 
     # Reduce the high-dimensional features to 2 dimensions using PCA.
-    tsne_features = tsne.fit_transform(features)
-    plotMatrixPoint2D(tsne_features, labels, title=title)
+    TSNEFeatures = tsne.fit_transform(features)
+    plotMatrixPoint2D(TSNEFeatures, labels, fileName=fileName, title=title)
 
 
-def plotMatrixPoint2D(Mat, labels: List[int], saveArray=True, title=None):
+def plotMatrixPoint2D(Mat, labels, saveArray=True, fileName=None, title=None):
     plt.rcParams['font.sans-serif'] = ['Times New Roman']
     plt.rcParams['axes.titlesize'] = 40
     plt.rcParams['xtick.major.width'] = 2
@@ -69,14 +70,17 @@ def plotMatrixPoint2D(Mat, labels: List[int], saveArray=True, title=None):
     path = './tsne/'
     if not os.path.exists(path):
         os.makedirs(path)
-    from datetime import datetime
-    fileName = datetime.now().strftime("%H%M%S")
+
+    if fileName is None:
+        from datetime import datetime
+        fileName = datetime.now().strftime("%H%M%S")
     plt.savefig(path + fileName + '.png')
+
     if saveArray:
         numpy.savez(path + fileName + '.npz', mat=Mat, labels=labels)
 
 
-def plotMatrixPoint3D(Mat, labels: List[int]):
+def plotMatrixPoint3D(Mat, labels):
     # TODO rcParams
     x = Mat[:, 0]
     y = Mat[:, 1]
