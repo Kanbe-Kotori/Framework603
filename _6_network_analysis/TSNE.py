@@ -75,6 +75,7 @@ def plotMatrixPoint2D(Mat, labels, saveArray=True, fileName=None, title=None):
         from datetime import datetime
         fileName = datetime.now().strftime("%H%M%S")
     plt.savefig(path + fileName + '.png')
+    plt.close()
 
     if saveArray:
         numpy.savez(path + fileName + '.npz', mat=Mat, labels=labels)

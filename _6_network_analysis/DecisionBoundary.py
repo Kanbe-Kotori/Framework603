@@ -68,6 +68,7 @@ def execute(Mat, labels, preds, saveArray=False, fileName=None, title=None):
         from datetime import datetime
         fileName = datetime.now().strftime("%H%M%S")
     plt.savefig(path + fileName + '.png')
+    plt.close()
 
     if saveArray:
         numpy.savez(path + fileName + '.npz', mat=Mat, labels=labels, preds=preds)
