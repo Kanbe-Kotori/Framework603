@@ -19,7 +19,7 @@ class WRDataStructure:
 
     def __init__(self):
         # Sampling frequency, 100Hz for all samples
-        self.frequency = 100
+        self.frequency: int = 100
         # Fault type, which can be 1 for Motor gearbox tooth broken, 2 for Motor gearbox tooth surface wear,
         # 3 for Wheel losing roller, 4 for Shock absorber spring fail, and 5 for Shock absorber loosening.
         self.faultType: int = -1

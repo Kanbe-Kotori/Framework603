@@ -20,11 +20,11 @@ class CWRUDataStructure:
 
     def __init__(self):
         # The secondary path under '_0_rawdata/cwru/' where the file is located
-        self.secondaryPath = ""
+        self.secondaryPath: str = ''
         # Sampling frequency, 12k or 48k
-        self.frequency = -1
+        self.frequency: int = -1
         # Fault type, which can be 'IR' for inner race fault, 'OR' for outer race fault, and 'B' for ball fault.
-        self.faultType: str = ""
+        self.faultType: str = ''
         # Fault Depth
         self.faultDepth: int = -1
         # Position of the outer race fault. Can be 3/6/12.
@@ -301,5 +301,5 @@ if __name__ == '__main__':
         data.printInfo()
         # serialize data
         raw = serializeDE(data)
-        # Print number of sensors
+        # Print data length
         print(raw.data.shape)
