@@ -5,7 +5,7 @@ import torch.nn as nn
 
 import _3_processing.dataset.Dataset1D as Dataset1D
 import _6_network_analysis.GAN_train_test as GAN
-import _7_visualization.WaveformVisualization as wave
+import _7_visualization.WaveformVisualization as Wave
 
 
 def initWeights(m):
@@ -185,7 +185,7 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
                 dataG = generator(noise, labels).detach().cpu().numpy()
                 numpy.savez(os.path.join(inspectionPath, str(batches_done) + '.npz'), samples=dataG)
                 for j in range(20):
-                    wave.singleSensor(dataG[j], inspectionPath, '{}_{}.png'.format(batches_done, j))
+                    Wave.singleSensor(dataG[j], inspectionPath, '{}_{}.png'.format(batches_done, j))
 
         if modelInterval > 0 and epoch % modelInterval == 0:
             if not os.path.isdir(modelPath):

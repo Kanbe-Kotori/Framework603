@@ -1,13 +1,11 @@
 import os
 import numpy
 import scipy
-from numpy import ndarray
 from pathlib import Path
-from typing import Union, List, Dict, Tuple
+from typing import Union, List
 
 import _1_dataloading.PT500DataManager as DM
 from _1_dataloading.PT500DataManager import PT500DataStructure
-from GenericDataStructures import RawSensorData
 
 # Absolute root path
 rootPath: str = os.path.join(Path(__file__).parent.parent, '_0_rawdata', 'PT500mini_C')
