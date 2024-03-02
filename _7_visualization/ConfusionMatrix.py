@@ -15,7 +15,7 @@ def render(matrix: torch.Tensor, doNormalize: bool = True, savePath=None):
     if doNormalize:
         matrix = normalize(matrix)
     sb.set(rc={"font.sans-serif": 'Times New Roman'})
-    sb.set(rc={"font.size": 24})
+    sb.set(rc={"font.size": 12})
     plt.figure(figsize=[10, 8])
     cm = sb.heatmap(matrix, annot=True, fmt=".2f", cmap='Blues', vmin=0, vmax=1)
     cm.set_xlabel("True label", fontsize=24)
@@ -44,7 +44,7 @@ def updateMatrix(preds, labels, matrix):
 
 
 def normalize(matrix):
-    actualNum = torch.sum(matrix, dim=1)
+    actualNum = torch.sum(matrix, dim=0)
     matrix = matrix / actualNum
     return matrix
 
