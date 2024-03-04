@@ -133,12 +133,11 @@ def eval(model: SSMNModel.SSProto, testData, testDataU, shot, numUnlabeled, mode
 
 
 if __name__ == '__main__':
-    import _1_dataloading.CWRUDataManager as D1
-    import _1_dataloading.HD03XDataManager as D2
+    import _1_dataloading.CWRUDataManager as CWRU
     import _2_preprocessing.MovingWindow as M
     import _2_preprocessing.GaussianNoise as G
 
-    allData = [D1.serializeDE(cwru) for cwru in D1.general12kSet(load=1)]
+    allData = [CWRU.serializeDE(cwru) for cwru in CWRU.general12kSet(load=1)]
     # allData = [D2.serializeVB(hd03x) for hd03x in D2.readAll()]
 
     # for noise in [6, 3, 0, -3, -6]:
@@ -161,5 +160,5 @@ if __name__ == '__main__':
         print('times {}'.format(times))
         ssmnModel = SSMNModel.SSProto(512)
 
-        train(ssmnModel, dataLabeled, dataUnlabeled, 5, 5, './result/CWRU/10/{}.pkl'.format(times), 10)
-        eval(ssmnModel, dataLabeledT, dataUnlabeledT, 5, 5, './result/CWRU/10/{}.pkl'.format(times), 10)
+        train(ssmnModel, dataLabeled, dataUnlabeled, 5, 5, './result/CWRU/40/{}.pkl'.format(times), 10)
+        eval(ssmnModel, dataLabeledT, dataUnlabeledT, 5, 5, './result/CWRU/40/{}.pkl'.format(times), 10)
