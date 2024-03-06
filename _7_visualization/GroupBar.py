@@ -2,10 +2,11 @@ import os
 import numpy
 import matplotlib.pyplot as plt
 
-from typing import List
+from typing import List, Union
 
 
-def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yColors: List[str]):
+def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yColors: List[str],
+           yErrors: Union[List[List[float]], None] = None):
     """
     Generate a grouped bar chart based on the input data and color.
     To avoid having too many method parameters, some parameters have been hardcoded in the method.
@@ -15,6 +16,7 @@ def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yCol
     :param yLabels: list of data names that appear in the legend.
     :param yData: 2D list of data with shape (xTicks, yLabels).
     :param yColors: list of colors for the bars, which also appear in the legend.
+    :param yErrors: standard deviation (or anything else) of y. None for not render.
     :return: nil
     """
     plt.rcParams['font.sans-serif'] = ['Times New Roman']
@@ -36,8 +38,13 @@ def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yCol
     edgeWidth = 2
     edgeColor = 'k'
     for i in range(yCount):
-        plt.bar(xLoc + barWidth * (i - (yCount - 1) / 2), yData[i], barWidth,
-                label=yLabels[i], color=yColors[i], edgecolor=edgeColor, linewidth=edgeWidth)
+        if yErrors is None:
+            plt.bar(xLoc + barWidth * (i - (yCount - 1) / 2), yData[i], barWidth,
+                    label=yLabels[i], color=yColors[i], edgecolor=edgeColor, linewidth=edgeWidth)
+        else:
+            plt.bar(xLoc + barWidth * (i - (yCount - 1) / 2), yData[i], barWidth,
+                    label=yLabels[i], color=yColors[i], edgecolor=edgeColor, linewidth=edgeWidth,
+                    yerr=yErrors[i], error_kw=dict(lw=2, capsize=5, capthick=2))
 
     plt.title('Title', fontsize=40)
     plt.xlabel('X Label', fontsize=30)
@@ -53,7 +60,8 @@ def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yCol
     plt.savefig('./render/bar.png')
 
 
-def renderTable(xHeaders: List[str], yHeaders: List[str], yData: List[List[float]]):
+def renderTable(xHeaders: List[str], yHeaders: List[str], yData: List[List[float]],
+                yErrors: Union[List[List[float]], None] = None):
     """
     Generate the table corresponding to the grouped bar chart.
     It is more recommended to use GroupBarAndTable.py if the table is not used alone.
@@ -61,9 +69,14 @@ def renderTable(xHeaders: List[str], yHeaders: List[str], yData: List[List[float
     :param xHeaders: list of the header of the x-axis.
     :param yHeaders: list of the header of the y-axis.
     :param yData: 2D list of data with shape (xHeaders, yHeaders).
+    :param yErrors: standard deviation (or anything else) of y. None for not render.
     :return: nil
     """
-    strData = [[f"{num:.2f}" for num in line] for line in yData]
+    if yErrors is None:
+        strData = [[f"{num:.2f}" for num in line] for line in yData]
+    else:
+        strData = [['{:.2f}({:.2f})'.format(yData[i][j], yErrors[i][j]) for j in range(len(yData[0]))]
+                   for i in range(len(yData))]
 
     fig, ax = plt.subplots(figsize=(20, 5))
     ax.axis('off')
@@ -92,7 +105,8 @@ if __name__ == '__main__':
             [59.05, 62.04, 71.90, 72.72, 75.27, 76.87, 78.34, 79.06],
             [58.57, 68.88, 76.82, 78.08, 81.46, 88.94, 94.16, 95.02],
             [58.23, 70.85, 81.58, 83.23, 88.97, 93.61, 96.90, 97.00]]
+    err = [[1] * 8 for _ in range(5)]
     colors = SampleColors.akun_6_4b1r
 
-    render(names, types, data, colors)
-    renderTable(names, types, data)
+    render(names, types, data, colors, err)
+    renderTable(names, types, data, err)

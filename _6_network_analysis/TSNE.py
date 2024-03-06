@@ -2,11 +2,19 @@ import os.path
 import warnings
 import numpy
 import matplotlib.pyplot as plt
+import matplotlib.colors as colors
 from sklearn.manifold import TSNE
 
 
 map_color = {10: 'k', 0: 'gray',
              1: 'r', 2: 'orange', 3: 'yellow', 4: 'lime', 5: 'g', 6: 'cyan', 7: 'b', 8: 'blueviolet', 9: 'pink'}
+
+# map_color = {}
+# for i in range(9):
+#     normalized_value = i / 9.0
+#     cmap = plt.get_cmap('rainbow')
+#     color = colors.to_hex(cmap(normalized_value))
+#     map_color[i] = color
 
 
 def execute(features, labels, fileName=None, title=None):
