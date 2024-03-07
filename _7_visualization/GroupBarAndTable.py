@@ -97,6 +97,6 @@ if __name__ == '__main__':
            [0.259, 0.234, 0.223, 0.320],
            [2.574, 1.444, 1.060, 0.803],
            [0.971, 0.490, 0.393, 0.262]]
-    colors = SampleColors.akun_6_4b1r
+    colors = SampleColors.akun_6_4b3r
 
-    render(names, types, data, colors, err, False)
+    render(names, types, data, colors, err, True)

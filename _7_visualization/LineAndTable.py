@@ -2,10 +2,11 @@ import os
 import numpy
 import matplotlib.pyplot as plt
 
-from typing import List
+from typing import List, Union
 
 
-def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yColors: List[str], yMarkers: List[str]):
+def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yColors: List[str], yMarkers: List[str],
+           yErrors: Union[List[List[float]], None] = None, tableErr: bool = False):
     """
     Generate a line chart and a table below it (as x ticks), based on the input data and color.
     To avoid having too many method parameters, some parameters have been hardcoded in the method.
@@ -16,6 +17,8 @@ def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yCol
     :param yData: 2D list of data with shape (xTicks, yLabels).
     :param yColors: list of colors for the bars, which also appear in the legend.
     :param yMarkers: list of markers for the bars, which also appear in the legend.
+    :param yErrors: standard deviation (or anything else) of y. None for not render.
+    :param tableErr: whether render yErrors in table.
     :return: nil
     """
     plt.rcParams['font.sans-serif'] = ['Times New Roman']
@@ -32,8 +35,11 @@ def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yCol
     yCount = len(yLabels)
 
     for i in range(yCount):
-        plt.plot(xTicks, yData[i], yMarkers[i], color=yColors[i], label=yLabels[i], linewidth=5, markersize=20)
-
+        if yErrors is None:
+            plt.plot(xTicks, yData[i], yMarkers[i], color=yColors[i], label=yLabels[i], linewidth=5, markersize=20)
+        else:
+            plt.errorbar(xTicks, yData[i], yerr=yErrors[i], fmt=yMarkers[i], color=yColors[i], label=yLabels[i],
+                         linewidth=2, markersize=10, capsize=5, capthick=2)
     # Disable the x labels and ticks of chart, using table instead.
     plt.xlabel('')
     plt.xticks([])
@@ -73,7 +79,8 @@ if __name__ == '__main__':
             [2.413, 2.702, 2.604, 2.252, 3.086, 2.835, 3.106, 2.544, 3.523],
             [1.355, 1.442, 1.584, 1.354, 1.804, 2.017, 1.979, 1.582, 1.946],
             [0.758, 0.809, 0.855, 0.809, 0.964, 0.962, 1.171, 1.106, 1.093]]
+    err = [[0.3] * 9 for _ in range(5)]
     colors = SampleColors.akun_13_full
     colors = [colors[0], colors[2], colors[3], colors[4], colors[6]]
 
-    render(names, types, data, colors, ['s-', 'o-', 'v-', 'D-', '*-'])
+    render(names, types, data, colors, ['s-', 'o-', 'v-', 'D-', '*-'], err)
