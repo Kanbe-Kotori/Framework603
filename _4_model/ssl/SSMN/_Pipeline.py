@@ -134,31 +134,32 @@ def eval(model: SSMNModel.SSProto, testData, testDataU, shot, numUnlabeled, mode
 
 if __name__ == '__main__':
     import _1_dataloading.CWRUDataManager as CWRU
+    import _1_dataloading.PT500DataManager as PT500
     import _2_preprocessing.MovingWindow as M
     import _2_preprocessing.GaussianNoise as G
 
-    allData = [CWRU.serializeDE(cwru) for cwru in CWRU.general12kSet(load=1)]
-    # allData = [D2.serializeVB(hd03x) for hd03x in D2.readAll()]
+    # allData = [CWRU.serializeDE(cwru) for cwru in CWRU.general12kSet(load=1)]
+    allData = [PT500.serialize(pt500) for pt500 in PT500.genericSet(1600)]
 
     # for noise in [6, 3, 0, -3, -6]:
     #     noiseSeed = 19260817
     #     noisyData = [G.additiveGaussian(data, noise, seed=noiseSeed) for data in allData]
 
-    num = 10
+    num = 6
     dataLabeled, dataUnlabeled = [[] for _ in range(num)], [[] for _ in range(num)]
     dataLabeledT, dataUnlabeledT = [[] for _ in range(num)], [[] for _ in range(num)]
     for singleFaultData in allData:
         dataTrain = M.fixedNumber(singleFaultData, 512, 800, 0, 0.8)
-        dataLabeled[singleFaultData.label] += [data for data in dataTrain.data[:40]]
-        dataUnlabeled[singleFaultData.label] += [data for data in dataTrain.data[40:]]
+        dataLabeled[singleFaultData.label] += [data for data in dataTrain.data[:20]]
+        dataUnlabeled[singleFaultData.label] += [data for data in dataTrain.data[20:]]
 
         dataTest = M.fixedNumber(singleFaultData, 512, 200, 0.8, 1)
         dataLabeledT[singleFaultData.label] += [data for data in dataTest.data[:10]]
         dataUnlabeledT[singleFaultData.label] += [data for data in dataTest.data[10:]]
 
-    for times in range(40):
+    for times in range(10):
         print('times {}'.format(times))
         ssmnModel = SSMNModel.SSProto(512)
 
-        train(ssmnModel, dataLabeled, dataUnlabeled, 5, 5, './result/CWRU/40/{}.pkl'.format(times), 10)
-        eval(ssmnModel, dataLabeledT, dataUnlabeledT, 5, 5, './result/CWRU/40/{}.pkl'.format(times), 10)
+        train(ssmnModel, dataLabeled, dataUnlabeled, 5, 5, './result/PT500/20/{}.pkl'.format(times), 6)
+        # eval(ssmnModel, dataLabeledT, dataUnlabeledT, 5, 5, './result/PT500/20/{}.pkl'.format(times), 6)
