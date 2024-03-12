@@ -70,7 +70,7 @@ def trainClassifier(model, classifier, dataloader, epochs=1000, printInterval=10
             optimizer.step()
             classifier.zero_grad()
             (_, outputType) = torch.max(modelOutputs.data, 1)
-            correctCount += (outputType == label.data).sum().item()
+            correctCount += torch.eq(outputType, label).sum().item()
             lossCount += loss
         if epoch % printInterval == 0:
             print('epoch {} correct rate: {:.3f}%'.format(epoch, correctCount / len(labeledDataset) * 100))
@@ -114,7 +114,7 @@ def modifyAE(model, rounds=10, threshold=0.9, saveIndex=0):
             else:
                 dmLoss = torch.tensor(0.).cuda()
 
-            correctCount += (pLabel == unseenLabel.data).sum().item()
+            correctCount += torch.eq(pLabel, unseenLabel).sum().item()
             meanLoss1 += reconLoss
             meanLoss2 += dmLossTotal
             pCount += batchP
@@ -149,7 +149,7 @@ def calcAccuracy(model, classifier, dataloader):
         modelInputs = model.encode(feature).detach()
         modelOutputs = classifier(modelInputs)
         (_, outputType) = torch.max(modelOutputs.data, 1)
-        correctCount += (outputType == label.data).sum().item()
+        correctCount += torch.eq(outputType, label).sum().item()
     print('test correct rate: {:.3f}%'.format(correctCount / len(testDataset) * 100))
 
 
