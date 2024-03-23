@@ -131,6 +131,7 @@ def modifyAE(model, rounds=10, threshold=0.9, saveIndex=0):
         print('Mean Loss: {:.3f} + {:.3f}. Acc: {:.2f}%'
               .format(meanLoss1, meanLoss2, acc))
         classifier = trainClassifier(model, classifier, trainDataLoader2, epochs=500, printInterval=100)
+        classifier.eval()
         calcAccuracy(AEModel, classifier, testDataLoader)
     folder = './result/model/pt500/cwcae_c40/'
     name = str(saveIndex) + '_c.pkl'
