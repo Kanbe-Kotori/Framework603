@@ -1,3 +1,5 @@
+# Tips: you can use `[::-1]` operation to reverse any list.
+
 # Bright rainbow color with length of 5.
 # Very blind if looking alone, but effect is OK after putting into paper.
 rainbow5 = ['red', 'orange', 'yellow', 'lime', 'blue']
@@ -100,6 +102,91 @@ akun_15_full = ["#4E62AB", "#469EB4", "#87CFA4", "#CBE99D", "#F5FBB1", "#FEE89A"
 # ★★★★★
 akun_16_full = ["#1A318B", "#496CCE", "#82AAE7", "#B9D2F3", "#E6F0FE",
                 "#F9DBE5", "#F7A6BF", "#E46B90", "#C03F67", "#9A133D"]
+
+# Gradient of blue -> green -> yellow
+# https://zhuanlan.zhihu.com/p/641087829
+# ★★★★
+akun_17_full = ["#0A1F5E", "#224199", "#1D80B9", "#3EB3C4", "#90D4B9", "#DAF0B2", "#FCFDD3"]
+
+# Gradient of green -> yellow
+# https://zhuanlan.zhihu.com/p/645316041
+# ★★★
+akun_18_full = ["#004629", "#0C713B", "#379E54", "#77C578", "#BAE294", "#ECF7B1", "#FEFEE3"]
+
+# Gradient of green -> white
+# https://zhuanlan.zhihu.com/p/650801124
+# ★★
+akun_19_full = ["#005C55", "#277670", "#4D908A", "#75AAA6", "#9CC4C1", "#C2DEDB", "#E9F8F6"]
+
+# Gradient of purple -> white -> green
+# https://zhuanlan.zhihu.com/p/651513976
+# ★★★
+akun_20_full = ["#40004B", "#8B559B", "#CAAFD4", "#F4F1F4", "#C2E6BC", "#56AA5E", "#095624"]
+
+# Gradient of brown -> white -> green
+# https://zhuanlan.zhihu.com/p/656143261
+# ★★★
+akun_21_full = ["#543005", "#AB6E1F", "#E3CA8D", "#F5F3ED", "#A7DCD4", "#31948C", "#004A40"]
+
+# Gradient of rainbow, better than rainbow5
+# https://zhuanlan.zhihu.com/p/660579425
+# ★★★★
+akun_22_full = ["#252B80", "#3752A4", "#3C6DB4", "#48C6EB", "#81C998",
+                "#BDD638", "#FBCD11", "#EF5E21", "#EB1D22", "#7D1315"]
+
+# Gradient of green -> white
+# https://zhuanlan.zhihu.com/p/665447025
+# ★★
+akun_23_full = ["#00451B", "#0B7634", "#369F54", "#73C375", "#ADDEA7", "#DAF0D4", "#F6FBF4"]
+
+# Gradient of rainbow, similar to 22 but more saturated
+# https://zhuanlan.zhihu.com/p/666753797
+# ★★★★
+akun_24_full = ["#001886", "#0034F5", "#0966FF", "#11D6FF", "#4AFFB9",
+                "#BAFC46", "#FED707", "#FE6504", "#F60101", "#850402"]
+
+# Gradient of a rotten sprouting onion
+# https://zhuanlan.zhihu.com/p/668776821
+# ★★★★
+akun_25_full = ["#34741B", "#68A932", "#AAD875", "#E5F5CE", "#F8F2F5", "#F8CFE7", "#E590BF", "#C92C86", "#8E0152"]
+akun_25_7 = ["#34741B", "#68A932", "#AAD875", "#E5F5CE", "#F8F2F5", "#F8CFE7", "#C92C86"]
+
+# Gradient of yellow -> purple -> blue
+# https://zhuanlan.zhihu.com/p/670451124
+# ★★★
+akun_26_full = ["#EFF821", "#FDC427", "#F89540", "#E56C5B", "#CB4777", "#A92395", "#7E03A7", "#4C02A1", "#0C0786"]
+
+# Gradient of yellow -> purple -> black
+# https://zhuanlan.zhihu.com/p/671754439
+# ★★★
+akun_27_full = ["#FCFEA4", "#F8CB34", "#F98D09", "#E35932", "#BB3755", "#892269", "#570F6D", "#200C4A", "#000003"]
+
+# Gradient similar to 27 but less saturated
+# https://zhuanlan.zhihu.com/p/673394683
+# ★★★★
+akun_28_full = ["#FBFCBF", "#FEC488", "#FE8760", "#E55063", "#B63679", "#822581", "#50127B", "#1C1046", "#000003"]
+
+# Gradient of blue -> brown
+# https://zhuanlan.zhihu.com/p/677002394
+# ★★★★
+akun_29_full = ["#0F2B5F", "#5991C7", "#8EC1E7", "#B9DBF1", "#D5A370", "#7B4F37"]
+
+# Gradient similar to 25 but less saturated
+# https://zhuanlan.zhihu.com/p/679281798
+# ★★★
+akun_30_full = ["#009B9E", "#42B7B9", "#A7D3D4", "#F1F1F1", "#E4C1D9", "#F191C1", "#C75DAB"]
+
+# Gradient similar to 6 but less saturated
+# https://zhuanlan.zhihu.com/p/682862334
+# ★★★
+akun_31_full = ["#4472C4", "#6B90D0", "#96B0DD", "#C2D1EB", "#EBF0F9",
+                "#FFE7E7", "#FFAFAF", "#FF7070", "#FF3737", "#FF0000"]
+
+# Gradient of blue -> white -> purple
+# https://zhuanlan.zhihu.com/p/688009793
+# ★★★
+akun_32_full = ["#224767", "#6FAEE0", "#A1CAED", "#D1E6F8", "#FEFDFE", "#E4CCE4", "#CA95C3", "#A85EA2", "#8E338A"]
+
 
 # The following color schemes are from the game "Genshin Impact". Of course, they were not created by me.
 # See https://zhuanlan.zhihu.com/p/597255334 for part 1,
