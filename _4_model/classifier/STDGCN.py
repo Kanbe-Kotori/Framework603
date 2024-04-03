@@ -72,9 +72,7 @@ class STDGCN(nn.Module):
             nn.AdaptiveAvgPool2d((1, None)),
             nn.Flatten()
         )
-        # I really didn't make a mistake here. That's how it works in the source code.
-        # It's two layers of FC with NO activation function in the middle -
-        # which is equivalent to one layer of FC.
+        # Note: This is equivalent to one layer FC.
         self.fc = nn.Linear(numNode * 16, 512)
         self.output = nn.Linear(512, numClass)
 

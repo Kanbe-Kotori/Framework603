@@ -99,12 +99,14 @@ def readTest(labelType: Union[int, List[int], None] = None) -> List[WRDataStruct
     return [x for x in listData if x.faultType in labelType]
 
 
-def serialize(wr: WRDataStructure, unusedSensor: Union[str, List[str], None] = None) -> RawSensorData:
+def serialize(wr: WRDataStructure, unusedSensor: Union[str, List[str], None] = None, doClean: bool = True)\
+        -> RawSensorData:
     """
     serialize a WRDataStructure object into a RawSensorData object.
 
     :param wr: a WRDataStructure object
     :param unusedSensor: sensors that will be ignored, default None.
+    :param doClean: whether to clean outliers from the data, default True.
     :return: a RawSensorData object.
     """
     if unusedSensor is None:
@@ -114,21 +116,60 @@ def serialize(wr: WRDataStructure, unusedSensor: Union[str, List[str], None] = N
 
     listData = [wr.dictData[key] for key in wr.dictData.keys() if key not in unusedSensor]
     arrData = numpy.vstack(listData)
-    return RawSensorData(arrData, wr.faultType)
+    sensorData = RawSensorData(arrData, wr.faultType)
+    return sensorData if not doClean else dataClean(sensorData)
 
 
-def getDataRange() -> Tuple[ndarray, ndarray]:
-    rangeMin = numpy.array([-1600.]*4 + [0.] *  4 + [-3.]*4 + [-0.15]*3 + [-5.]*2 + [-70]).reshape([-1, 1])
-    rangeMax = numpy.array([ 1600.]*4 + [8191.]*4 + [ 3.]*4 + [ 0.15]*3 + [ 5.]*2 + [ 70]).reshape([-1, 1])
-    return rangeMin, rangeMax
+def dataClean(sensorData: RawSensorData, printInfo=False, doClean=True) -> RawSensorData:
+    """
+    Clean outliers from the data.
+
+    :param sensorData: RawSensorData object to be clean.
+    :param printInfo: whether print clean information in console, default False.
+    :param doClean: whether really "do" clean, or just print them, default True.
+    :return: RawSensorData object after clean.
+    """
+    indices = numpy.array([], dtype=int)
+    for i in range(0, 4):  # 0-3: v1-4
+        column = sensorData.data[i, :]
+        mask = numpy.logical_or(column < -4000, column > 4000)
+        count = numpy.sum(mask)
+        if printInfo:
+            print('column {}, err num：{}, pos:{}'.format(i, count, numpy.where(mask)[0]))
+        indices = numpy.union1d(indices, numpy.where(mask)[0])
+
+    for i in range(4, 8):  # 4-7: E1-4
+        column = sensorData.data[i, :]
+        mask = numpy.logical_or(column < 0, column > 8192)
+        count = numpy.sum(mask)
+        if printInfo:
+            print('column {}, err num：{}, pos:{}'.format(i, count, numpy.where(mask)[0]))
+        indices = numpy.union1d(indices, numpy.where(mask)[0])
+
+    for i in range(8, 12):  # 8-11: T1-4
+        column = sensorData.data[i, :]
+        mask = numpy.logical_or(column < -8, column > 8)
+        count = numpy.sum(mask)
+        if printInfo:
+            print('column {}, err num：{}, pos:{}'.format(i, count, numpy.where(mask)[0]))
+        indices = numpy.union1d(indices, numpy.where(mask)[0])
+
+    if doClean:
+        poolValue = (sensorData.data[:, indices - 1] + sensorData.data[:, indices + 1]) / 2
+        sensorData.data[:, indices] = poolValue
+
+    return sensorData
 
 
 if __name__ == '__main__':
-    # Read all data
-    datas = readAll()
+    # Read all train data
+    datas = readTrain()
     for data in datas:
         data.printInfo()
-        # Delete 4 sensors that have a negative impact on diagnosis
-        raw = serialize(data, ['E1', 'E2', 'E3', 'E4'])
-        # Print rest number of sensors
-        print(raw.numChannel)
+        # Serialize data to RawSensorData
+        raw = serialize(data, doClean=False)
+        # Data clean
+        clean = dataClean(raw, True, True)
+        # Render some column
+        import _7_visualization.WaveformVisualization as W
+        W.multiSensor(clean.data[[0, 1, 2, 3], :], './', '{}.png'.format(clean.label), tickRange=10000)
