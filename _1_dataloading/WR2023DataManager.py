@@ -154,6 +154,30 @@ def dataClean(sensorData: RawSensorData, printInfo=False, doClean=True) -> RawSe
             print('column {}, err num：{}, pos:{}'.format(i, count, numpy.where(mask)[0]))
         indices = numpy.union1d(indices, numpy.where(mask)[0])
 
+    for i in [14]:  # 12-14: ax-az
+        column = sensorData.data[i, :]
+        mask = numpy.logical_or(column < -2, column > 0)
+        count = numpy.sum(mask)
+        if printInfo:
+            print('column {}, err num：{}, pos:{}'.format(i, count, numpy.where(mask)[0]))
+        indices = numpy.union1d(indices, numpy.where(mask)[0])
+
+    for i in [15, 16]:  # 15-16: wx-wy
+        column = sensorData.data[i, :]
+        mask = numpy.logical_or(column < -8, column > 8)
+        count = numpy.sum(mask)
+        if printInfo:
+            print('column {}, err num：{}, pos:{}'.format(i, count, numpy.where(mask)[0]))
+        indices = numpy.union1d(indices, numpy.where(mask)[0])
+
+    for i in [17]:  # 17: wz
+        column = sensorData.data[i, :]
+        mask = numpy.logical_or(column < -100, column > 100)
+        count = numpy.sum(mask)
+        if printInfo:
+            print('column {}, err num：{}, pos:{}'.format(i, count, numpy.where(mask)[0]))
+        indices = numpy.union1d(indices, numpy.where(mask)[0])
+
     if doClean:
         poolValue = (sensorData.data[:, indices - 1] + sensorData.data[:, indices + 1]) / 2
         sensorData.data[:, indices] = poolValue
@@ -172,4 +196,4 @@ if __name__ == '__main__':
         clean = dataClean(raw, True, True)
         # Render some column
         import _7_visualization.WaveformVisualization as W
-        W.multiSensor(clean.data[[0, 1, 2, 3], :], './', '{}.png'.format(clean.label), tickRange=10000)
+        W.singleSensor(clean.data[17, :], './', '{}.png'.format(clean.label), tickRange=10000)

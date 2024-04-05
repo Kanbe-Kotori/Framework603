@@ -177,8 +177,7 @@ if __name__ == '__main__':
     trainData = [WR2023.serialize(data) for data in WR2023.readTrain()]
     testData = [WR2023.serialize(data) for data in WR2023.readTest()]
 
-    dataMin, dataMax = WR2023.getDataRange()
-    trainData = [N.rangeNorm(tData, dataMin, dataMax, -1, 1) for tData in trainData]
+    trainData, dataMin, dataMax = N.rangeNormAll(trainData, -1, 1)
     testData = [N.rangeNorm(tData, dataMin, dataMax, -1, 1) for tData in testData]
 
     trainSamples = [MW.noOverLap(nData, 100) for nData in trainData]
