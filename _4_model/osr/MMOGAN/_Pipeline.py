@@ -70,7 +70,7 @@ def trainFEModel(_trainDataset, _testDataset, trainEpoch, saveModel=False):
     print('test correct rate: {:.2f}%'.format(100 * testAcc))
 
     if saveModel:
-        filePath = './result/model'
+        filePath = './result/model/STDGCN/{}'.format(unseenClass)
         from datetime import datetime
         fileName = datetime.now().strftime("%H%M%S") + '-{:.2f}.pkl'.format(100 * testAcc)
         fileName = os.path.join(filePath, fileName)
@@ -165,7 +165,8 @@ def advTrain(_trainDataset, _testDataset1, _testDataset2, _FEModel, trainEpoch):
             optimizerG.zero_grad()
             z = torch.tensor(numpy.random.normal(0, 1, (batchSize, 100)), dtype=torch.float).cuda()
             genFeature = GenModel(z)
-            lossG = costFunc(DisModel(genFeature), valid)
+            # lossG = costFunc(DisModel(genFeature), valid)
+            lossG = -torch.mean(DisModel(genFeature))
             lossG.backward()
             optimizerG.step()
 
@@ -174,11 +175,16 @@ def advTrain(_trainDataset, _testDataset1, _testDataset2, _FEModel, trainEpoch):
             # ---------------------
 
             optimizerD.zero_grad()
-            lossR = costFunc(DisModel(realFeatures), valid)
-            lossF = costFunc(DisModel(genFeature.detach()), fake)
+            # lossR = costFunc(DisModel(realFeatures), valid)
+            # lossF = costFunc(DisModel(genFeature.detach()), fake)
+            lossR = -torch.mean(DisModel(realFeatures))
+            lossF = torch.mean(DisModel(genFeature.detach()))
             lossD = (lossR + lossF) / 2
             lossD.backward()
             optimizerD.step()
+
+            for p in DisModel.parameters():
+                p.data.clamp_(-0.03, 0.03)
 
             if epoch % 10 == 0 and i == 0:
                 print(
@@ -229,19 +235,6 @@ def advTrain(_trainDataset, _testDataset1, _testDataset2, _FEModel, trainEpoch):
             printHist(realScores, fakeScores)
             print('auc: {:.2f}'.format(100 * calcAUC(realScores, fakeScores)))
 
-            scores = []
-            for data, label in trainLoader:
-                labels.append(label+8)
-                if GPU:
-                    (data, label) = (data.cuda(), label.cuda())
-                if data.ndim == 3:
-                    data = data.unsqueeze(3)
-                realFeatures = _FEModel.latent(data).detach()
-                features.append(realFeatures.cpu())
-                predict = DisModel(realFeatures)
-                scores.append(predict.cpu().detach())
-            outputs += scores
-
             import _6_network_analysis.DecisionBoundary as DB
             features = torch.cat(features).numpy()
             labels = torch.cat(labels).numpy()
@@ -282,10 +275,14 @@ def calcAUC(_RealScores: ndarray, _FakeScores: ndarray):
 
 def printHist(_RealScores: ndarray, _FakeScores: ndarray):
     numpy.set_printoptions(precision=2, suppress=True)
-    hist1, _ = numpy.histogram(_RealScores, bins=numpy.arange(0, 1.01, 0.1), density=True)
-    hist2, _ = numpy.histogram(_FakeScores, bins=numpy.arange(0, 1.01, 0.1), density=True)
-    print(hist1 * 10)
-    print(hist2 * 10)
+    # hist1, _ = numpy.histogram(_RealScores, bins=numpy.arange(0, 1.01, 0.1), density=True)
+    # hist2, _ = numpy.histogram(_FakeScores, bins=numpy.arange(0, 1.01, 0.1), density=True)
+    hist1, bin1 = numpy.histogram(_RealScores, bins=10, density=True)
+    hist2, bin2 = numpy.histogram(_FakeScores, bins=10, density=True)
+    print(bin1)
+    print(hist1 * numpy.diff(bin1))
+    print(bin2)
+    print(hist2 * numpy.diff(bin2))
 
 
 if __name__ == '__main__':
@@ -293,6 +290,7 @@ if __name__ == '__main__':
     import _1_dataloading.WR2023DataManager as WR2023
     import _2_preprocessing.Normalization as N
     import _2_preprocessing.MovingWindow as MW
+    import _2_preprocessing.Difference as D
     import _2_preprocessing.GraphUtils as G
     import _3_processing.dataset.Dataset1D as Dataset
 
@@ -315,48 +313,67 @@ if __name__ == '__main__':
     # print(trainDataset.count())
     # print(testDataset.count())
 
-    # Load WR2023 dataset
-    unseenClass = 2
-    seenClass = list(range(8))
-    seenClass.remove(unseenClass)
+    for unseenClass in range(1, 6):
+        print(unseenClass)
+        # unseenClass = 2
+        seenClass = list(range(6))
+        seenClass.remove(unseenClass)
 
-    trainData = [WR2023.serialize(data) for data in WR2023.readTrain(seenClass)]
-    testData = [WR2023.serialize(data) for data in WR2023.readTest(seenClass)]
-    unseenData = [WR2023.serialize(data) for data in WR2023.readTest(unseenClass)]
+        # Load WR2023 dataset
+        # trainData = [WR2023.serialize(data) for data in WR2023.readTrain(seenClass)]
+        # testData = [WR2023.serialize(data) for data in WR2023.readTest(seenClass)]
+        # unseenData = [WR2023.serialize(data) for data in WR2023.readTest(unseenClass)]
+        #
+        # trainData, dataMin, dataMax = N.rangeNormAll(trainData, -1, 1)
+        # testData = [N.rangeNorm(tData, dataMin, dataMax, -1, 1) for tData in testData]
+        # unseenData = [N.rangeNorm(tData, dataMin, dataMax, -1, 1) for tData in unseenData]
+        #
+        # trainSamples = [MW.noOverLap(nData, 100) for nData in trainData]
+        # testSamples = [MW.noOverLap(nData, 100) for nData in testData]
+        # unseenSamples = [MW.noOverLap(nData, 100) for nData in unseenData]
+        # trainSamples = [D.nOrderDiff(w, 4) for w in trainSamples]
+        # testSamples = [D.nOrderDiff(w, 4) for w in testSamples]
+        # unseenSamples = [D.nOrderDiff(w, 4) for w in unseenSamples]
+        #
+        # trainDataset = Dataset.SDHandler(trainSamples)
+        # testDataset = Dataset.SDHandler(testSamples)
+        # unseenDataset = Dataset.SDHandler(unseenSamples)
 
-    dataMin, dataMax = WR2023.getDataRange()
-    trainData = [N.rangeNorm(tData, dataMin, dataMax, -1, 1) for tData in trainData]
-    testData = [N.rangeNorm(tData, dataMin, dataMax, -1, 1) for tData in testData]
-    unseenData = [N.rangeNorm(tData, dataMin, dataMax, -1, 1) for tData in unseenData]
+        # OR
+        # Load WR2021 dataset
+        seenData = [WR2021.serialize(data) for data in WR2021.labeledFault(seenClass)]
+        unseenData = WR2021.serialize(WR2021.labeledFault(unseenClass)[0])
 
-    trainSamples = [MW.noOverLap(nData, 100) for nData in trainData]
-    testSamples = [MW.noOverLap(nData, 100) for nData in testData]
-    unseenSamples = [MW.noOverLap(nData, 100) for nData in unseenData]
-    # trainSamples = [D.nOrderDiff(w, 4) for w in trainSamples]
-    # testSamples = [D.nOrderDiff(w, 4) for w in testSamples]
-    # unseenSamples = [D.nOrderDiff(w, 4) for w in unseenSamples]
+        seenData, dataMin, dataMax = N.rangeNormAll(seenData, -1, 1)
+        unseenData = N.rangeNorm(unseenData, dataMin, dataMax, -1, 1)
 
-    trainDataset = Dataset.SDHandler(trainSamples)
-    testDataset = Dataset.SDHandler(testSamples)
-    unseenDataset = Dataset.SDHandler(unseenSamples)
+        seenData = [MW.noOverLap(nData, 100) for nData in seenData]
+        unseenData = MW.noOverLap(unseenData, 100)
+        seenData = [D.nOrderDiff(w, 4) for w in seenData]
+        unseenData = D.nOrderDiff(unseenData, 4)
 
-    print(trainDataset.count())
-    print(testDataset.count())
-    print(unseenDataset.count())
+        seenDataset = Dataset.SDHandler(seenData)
+        trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
+        unseenDataset = Dataset.SDHandler([unseenData])
 
-    # step 1
-    # FEModel = trainFEModel(trainDataset, testDataset, trainEpoch=300, saveModel=True)
-    # or
-    matrix = G.degreeNorm(WR2021.getAdjMatrix())
-    # FEModel = STDGCN.STDGCN(18, 5, 8, matrix).cuda()
-    FEModel = STGCNeXt.STGCNeXt(18, 1, 8, matrix).cuda()
-    FEModel.load_state_dict(torch.load('./result/model/stgcnext/2/2-93.17.pkl'))
+        print(trainDataset.count())
+        print(testDataset.count())
+        print(unseenDataset.count())
 
-    # draw tsne
-    # genTSNE(Dataset.merge(testDataset, unseenDataset), FEModel)
+        # step 1
+        for _ in range(12):
+            FEModel = trainFEModel(trainDataset, testDataset, trainEpoch=300, saveModel=True)
+        # or
+        # matrix = G.degreeNorm(WR2021.getAdjMatrix())
+        # FEModel = STDGCN.STDGCN(18, 5, 8, matrix).cuda()
+        # FEModel = STGCNeXt.STGCNeXt(18, 1, 8, matrix).cuda()
+        # FEModel.load_state_dict(torch.load('./result/model/stgcnext/2/2-93.17.pkl'))
 
-    # test through conf
-    # confOSR(testDataset, unseenDataset, FEModel)
+        # draw tsne
+        # genTSNE(Dataset.merge(testDataset, unseenDataset), FEModel)
 
-    # step 2
-    advTrain(trainDataset, testDataset, unseenDataset, FEModel, trainEpoch=4000)
+        # test through conf
+        # confOSR(testDataset, unseenDataset, FEModel)
+
+        # step 2
+        # advTrain(trainDataset, testDataset, unseenDataset, FEModel, trainEpoch=4000)

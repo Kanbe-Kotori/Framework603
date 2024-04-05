@@ -145,7 +145,6 @@ class Discriminator(nn.Module):
             # nn.Linear(64, 32),
             # nn.ReLU(True),
             nn.Linear(64, 1),
-            nn.Sigmoid()
         )
 
     def forward(self, x):
