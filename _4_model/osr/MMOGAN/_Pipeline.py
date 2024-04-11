@@ -2,34 +2,38 @@ import os
 import torch
 import torch.nn as nn
 import numpy
-import Models
-import _4_model.classifier.STDGCN as STDGCN
-import _4_model.classifier.STGCNeXt as STGCNeXt
-import _6_network_analysis.TSNE as TSNE
-
 from numpy import ndarray
 from sklearn.metrics import roc_auc_score
+
+import _1_dataloading.WR2021DataManager as WR2021
+import _1_dataloading.WR2023DataManager as WR2023
+import _2_preprocessing.Normalization as N
+import _2_preprocessing.MovingWindow as MW
+import _2_preprocessing.Difference as D
+import _2_preprocessing.GraphUtils as G
+import _3_processing.dataset.Dataset1D as Dataset
+import _4_model.classifier.STDGCN as STDGCN
+import _4_model.classifier.STGCNeXt as STGCNeXt
+import _4_model.osr.MMOGAN.Models as Models
+import _6_network_analysis.TSNE as TSNE
 
 GPU: bool = torch.cuda.is_available()
 
 
-def trainFEModel(_trainDataset, _testDataset, trainEpoch, saveModel=False):
+def trainFEModel(_trainDataset, _testDataset, trainEpoch, printInfo=True, saveModel=False):
     """
     Train and return the feature extraction model
     """
     # _FEModel = Models.CNN(inputChannel=18)
-    import _1_dataloading.WR2021DataManager as WR2021
-    import _2_preprocessing.GraphUtils as G
     matrix = G.degreeNorm(WR2021.getAdjMatrix())
-    _FEModel = STDGCN.STDGCN(18, 5, 8, matrix)
-    # _FEModel = STGCNeXt.STGCNeXt(18, 1, 8, matrix)
+    # _FEModel = STDGCN.STDGCN(18, 5, 8, matrix)
+    _FEModel = STGCNeXt.STGCNeXt(18, 1, 8, matrix)
 
     trainLoader = _trainDataset.getLoader(64)
-    testLoader = _testDataset.getLoader(64)
 
     costFunc = nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(_FEModel.parameters(), lr=0.001, weight_decay=5e-4)
-    # scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [80, 160, 240], gamma=0.5)
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [80, 160, 240], gamma=0.5)
 
     if GPU:
         _FEModel.cuda()
@@ -51,10 +55,28 @@ def trainFEModel(_trainDataset, _testDataset, trainEpoch, saveModel=False):
             (_, outputType) = torch.max(modelOutputs.data, 1)
             correctCount += torch.eq(outputType, label).sum().item()
             lossCount += loss
-        if epoch % 10 == 0:
+        if printInfo and epoch % 100 == 0:
             print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(trainDataset)))
             print('loss: {:.3f}'.format(lossCount))
-        # scheduler.step()
+        scheduler.step()
+
+    testAcc = calcTestAcc(_FEModel, _testDataset)
+    if saveModel:
+        filePath = './result/model/STGCNeXt/{}'.format(unseenClass)
+        from datetime import datetime
+        fileName = datetime.now().strftime("%H%M%S") + '-{:.2f}.pkl'.format(100 * testAcc)
+        fileName = os.path.join(filePath, fileName)
+        if not os.path.exists(filePath):
+            os.makedirs(filePath)
+        torch.save(_FEModel.state_dict(), fileName)
+        if printInfo:
+            print('model saved: {}'.format(fileName))
+
+    return _FEModel
+
+
+def calcTestAcc(_FEModel, _testDataset):
+    testLoader = _testDataset.getLoader(64)
 
     _FEModel.eval()
     correctCount = 0
@@ -67,18 +89,8 @@ def trainFEModel(_trainDataset, _testDataset, trainEpoch, saveModel=False):
         (_, outputType) = torch.max(modelOutputs, 1)
         correctCount += torch.eq(outputType, label).sum().item()
     testAcc = correctCount / len(_testDataset)
-    print('test correct rate: {:.2f}%'.format(100 * testAcc))
-
-    if saveModel:
-        filePath = './result/model/STDGCN/{}'.format(unseenClass)
-        from datetime import datetime
-        fileName = datetime.now().strftime("%H%M%S") + '-{:.2f}.pkl'.format(100 * testAcc)
-        fileName = os.path.join(filePath, fileName)
-        if not os.path.exists(filePath):
-            os.makedirs(filePath)
-        torch.save(_FEModel.state_dict(), fileName)
-
-    return _FEModel
+    print('{}%'.format(100 * testAcc))
+    return testAcc
 
 
 def confOSR(_testDataset1, _testDataset2, _FEModel):
@@ -286,33 +298,6 @@ def printHist(_RealScores: ndarray, _FakeScores: ndarray):
 
 
 if __name__ == '__main__':
-    import _1_dataloading.WR2021DataManager as WR2021
-    import _1_dataloading.WR2023DataManager as WR2023
-    import _2_preprocessing.Normalization as N
-    import _2_preprocessing.MovingWindow as MW
-    import _2_preprocessing.Difference as D
-    import _2_preprocessing.GraphUtils as G
-    import _3_processing.dataset.Dataset1D as Dataset
-
-    # Load WR2021 dataset
-    # seenData = WR2021.labeledFault([0, 1, 2, 3, 5])  # unusedSensor=['E1', 'E2', 'E3', 'E4']
-    # seenData = [WR2021.serialize(data) for data in seenData]
-    # seenData, rangeMin, rangeMax = N.rangeNormAll(seenData, -1, 1)
-    # unseenData = WR2021.labeledFault(4)  # unusedSensor=['E1', 'E2', 'E3', 'E4']
-    # unseenData = WR2021.serialize(unseenData[0])
-    # unseenData = N.rangeNorm(unseenData, rangeMin, rangeMax)
-    #
-    # seenSamples = [MW.noOverLap(nData, 128) for nData in seenData]
-    # seenSamples = [D.nOrderDiff(w, 4) for w in seenSamples]
-    # unseenSamples = MW.noOverLap(unseenData, 128)
-    # unseenSamples = D.nOrderDiff(unseenSamples, 4)
-    #
-    # seenDataset = Dataset.SDHandler(seenSamples)
-    # trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
-    # unseenDataset = Dataset.SDHandler([unseenSamples])
-    # print(trainDataset.count())
-    # print(testDataset.count())
-
     for unseenClass in range(1, 6):
         print(unseenClass)
         # unseenClass = 2
@@ -349,8 +334,8 @@ if __name__ == '__main__':
 
         seenData = [MW.noOverLap(nData, 100) for nData in seenData]
         unseenData = MW.noOverLap(unseenData, 100)
-        seenData = [D.nOrderDiff(w, 4) for w in seenData]
-        unseenData = D.nOrderDiff(unseenData, 4)
+        # seenData = [D.nOrderDiff(w, 4) for w in seenData]
+        # unseenData = D.nOrderDiff(unseenData, 4)
 
         seenDataset = Dataset.SDHandler(seenData)
         trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
@@ -361,8 +346,9 @@ if __name__ == '__main__':
         print(unseenDataset.count())
 
         # step 1
-        for _ in range(12):
-            FEModel = trainFEModel(trainDataset, testDataset, trainEpoch=300, saveModel=True)
+        for _ in range(10):
+            print(_)
+            FEModel = trainFEModel(trainDataset, testDataset, trainEpoch=300, printInfo=False, saveModel=True)
         # or
         # matrix = G.degreeNorm(WR2021.getAdjMatrix())
         # FEModel = STDGCN.STDGCN(18, 5, 8, matrix).cuda()
