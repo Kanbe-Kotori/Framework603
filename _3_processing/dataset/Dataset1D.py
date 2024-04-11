@@ -1,3 +1,5 @@
+import os.path
+import pickle
 import random
 import torch
 import torch.utils.data as data
@@ -73,6 +75,23 @@ def split(dataset: Dataset1D, ratio: float, seed=None) -> Tuple[Dataset1D, Datas
     dataset1.listData = shuffledData[:index]
     dataset2.listData = shuffledData[index:]
     return dataset1, dataset2
+
+
+def save(dataset: Dataset1D, filePath: str, fileName: str) -> None:
+    if not os.path.exists(filePath):
+        os.makedirs(filePath)
+    fullPath = os.path.join(filePath, fileName)
+    with open(fullPath, 'wb') as f:
+        pickle.dump(dataset, f)
+        f.close()
+
+
+def load(fullPath: str) -> Dataset1D:
+    dataset = Dataset1D()
+    with open(fullPath, 'rb') as f:
+        dataset.listData = pickle.load(f)
+        f.close()
+    return dataset
 
 
 class SDHandler(Dataset1D):
