@@ -32,6 +32,7 @@ class Discriminator(nn.Module):
             nn.BatchNorm1d(256),
             nn.ReLU(True),
             nn.Linear(256, 1),
+            nn.Sigmoid(),
         )
 
     def forward(self, x):

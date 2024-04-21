@@ -1,3 +1,4 @@
+import copy
 import os
 import torch
 import torch.nn as nn
@@ -144,36 +145,39 @@ def getFeatureDataset(_FEModel, _dataset):
         label = label.cpu()
         for i in range(feature.shape[0]):
             featureDataset.listData.append((latent[i], int(label[i])))
-    print(len(featureDataset.listData))
+    # print(len(featureDataset.listData))
     return featureDataset
 
 
-def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, _FEModel, trainEpoch):
+def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, trainEpoch):
     """
     Adversarial training
     """
-    _FEModel.eval()
-
     trainLoader = _trainDatasetF.getLoader(64)
 
-    GenModel = Models.Generator(100, 512)
-    DisModel = Models.Discriminator(512)
-    GenModel.apply(Models.weights_init)
-    DisModel.apply(Models.weights_init)
+    _GenModel = Models.Generator(100, 512)
+    _DisModel = Models.Discriminator(512)
+    _GenModel.apply(Models.weights_init)
+    _DisModel.apply(Models.weights_init)
     costFunc = nn.BCELoss()
-    optimizerG = torch.optim.Adam(GenModel.parameters(), lr=1e-5)
-    optimizerD = torch.optim.Adam(DisModel.parameters(), lr=1e-5)
+    optimizerG = torch.optim.Adam(_GenModel.parameters(), lr=1e-5)
+    optimizerD = torch.optim.Adam(_DisModel.parameters(), lr=1e-5)
 
     if GPU:
-        GenModel.cuda()
-        DisModel.cuda()
+        _GenModel.cuda()
+        _DisModel.cuda()
         costFunc.cuda()
 
-    for epoch in range(1, trainEpoch + 1):
-        GenModel.train()
-        DisModel.train()
+    savePath = './result/model/stgcnext_gan/{}/{}/'.format(unseenClass, file)
+    if not os.path.exists(savePath):
+        os.makedirs(savePath)
 
-        listG, listR, listF, listGP = [], [], [], []
+    listAUC = []
+    for epoch in range(1, trainEpoch + 1):
+        _GenModel.train()
+        _DisModel.train()
+
+        listG, listR, listF = [], [], []
         for i, (data, label) in enumerate(trainLoader):
             if GPU:
                 (data, label) = (data.cuda(), label.cuda())
@@ -186,14 +190,15 @@ def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, _FEModel, trainEpoc
             #  Train Generator
             # -----------------
 
-            optimizerG.zero_grad()
-            z = torch.tensor(numpy.random.normal(0, 1, (batchSize, 100)), dtype=torch.float).cuda()
-            genFeature = GenModel(z)
-            lossG = costFunc(DisModel(genFeature), valid)
-            # lossG = -torch.mean(DisModel(genFeature))
-            listG.append(lossG.item())
-            lossG.backward()
-            optimizerG.step()
+            for _ in range(5):
+                optimizerG.zero_grad()
+                z = torch.tensor(numpy.random.normal(0, 1, (batchSize, 100)), dtype=torch.float).cuda()
+                genFeature = _GenModel(z)
+                lossG = costFunc(_DisModel(genFeature), valid)
+                # lossG = -torch.mean(DisModel(genFeature))
+                listG.append(lossG.item())
+                lossG.backward()
+                optimizerG.step()
 
             # ---------------------
             #  Train Discriminator
@@ -201,16 +206,14 @@ def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, _FEModel, trainEpoc
 
             optimizerD.zero_grad()
             z = torch.tensor(numpy.random.normal(0, 1, (batchSize, 100)), dtype=torch.float).cuda()
-            genFeature = GenModel(z)
-            lossR = costFunc(DisModel(data), valid)
-            lossF = costFunc(DisModel(genFeature.detach()), fake)
+            genFeature = _GenModel(z)
+            lossR = costFunc(_DisModel(data), valid)
+            lossF = costFunc(_DisModel(genFeature.detach()), fake)
             # lossR = -torch.mean(DisModel(data))
             # lossF = torch.mean(DisModel(genFeature.detach()))
-            # lossGP = computeGP(DisModel, data.data, genFeature.data) * 10
             listR.append(lossR.item())
             listF.append(lossF.item())
-            # listGP.append(lossGP.item())
-            lossD = (lossR + lossF) / 2  # + lossGP
+            lossD = (lossR + lossF) / 2
             lossD.backward()
             optimizerD.step()
 
@@ -220,23 +223,27 @@ def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, _FEModel, trainEpoc
         if epoch % 1 == 0:
             print(
                 "[Epoch %d/%d] [D loss: %.3f, %.3f] [G loss: %.3f]"
-                % (epoch, trainEpoch, numpy.mean(listR), numpy.mean(listF), numpy.mean(listG))
+                % (epoch, trainEpoch, numpy.mean(listR).item(), numpy.mean(listF).item(), numpy.mean(listG).item())
             )
 
         if epoch % 10 == 0:
             print("epoch {}:".format(epoch))
-            # DisModel.eval()  Don't do that!
-            calcAdvAcc(DisModel, _seenDatasetF, _unseenDatasetF)
+            auc = calcAdvAUC(_DisModel, _seenDatasetF, _unseenDatasetF)
+            listAUC.append(auc)
 
-        if epoch % 1000 == 0:
-            savePath = './result/model/stgcnext_gan/'
-            if not os.path.exists(savePath):
-                os.makedirs(savePath)
-            torch.save(GenModel.state_dict(), savePath + 'gen{}.pkl'.format(epoch))
-            torch.save(DisModel.state_dict(), savePath + 'dis{}.pkl'.format(epoch))
+        if epoch % 100 == 0:
+            torch.save(_GenModel.state_dict(), savePath + 'gen{}.pkl'.format(epoch))
+            torch.save(_DisModel.state_dict(), savePath + 'dis{}_{:.2f}.pkl'.format(epoch, 100*auc))
+
+    import _7_visualization.WaveformVisualization as Wave
+    aucArr = numpy.array(listAUC)
+    Wave.singleSensor(aucArr, savePath, 'auc.png')
 
 
-def calcAdvAcc(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
+def calcAdvAUC(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
+    DisModelClone = copy.deepcopy(_DisModel)
+    DisModelClone.train()
+
     seenLoader = _seenDatasetF.getLoader(64)
     unseenLoader = _unseenDatasetF.getLoader(64)
 
@@ -245,7 +252,7 @@ def calcAdvAcc(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
         labels.append(label)
         if GPU:
             (data, label) = (data.cuda(), label.cuda())
-        predict = _DisModel(data)
+        predict = DisModelClone(data)
         features.append(data.cpu())
         # count += torch.sum(predict > 0.5).item()
         scores.append(predict.cpu().detach())
@@ -259,7 +266,7 @@ def calcAdvAcc(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
         labels.append(label)
         if GPU:
             (data, label) = (data.cuda(), label.cuda())
-        predict = _DisModel(data)
+        predict = DisModelClone(data)
         features.append(data.cpu())
         # count += torch.sum(predict > 0.5).item()
         scores.append(predict.cpu().detach())
@@ -267,9 +274,11 @@ def calcAdvAcc(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
     outputs += scores
     fakeScores = torch.cat(scores).numpy()
 
+    del DisModelClone
+
     printHist(realScores, fakeScores)
     auc = calcAUC(realScores, fakeScores)
-    print('auc: {:.2f}'.format(100 * auc))
+    print('{}%'.format(100 * auc))
 
     if saveDB is not None:
         import _6_network_analysis.DecisionBoundary as DB
@@ -279,23 +288,6 @@ def calcAdvAcc(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
         DB.TSNEAndExecute(features, labels, outputs, fileName=str(saveDB))
 
     return auc
-
-
-def computeGP(dis, sampleR, sampleF):
-    alpha = torch.rand(sampleR.size(0), 1)
-    alpha = alpha.expand(sampleR.size())
-    alpha = alpha.cuda()
-
-    interpolates = alpha * sampleR + ((1 - alpha) * sampleF)
-    interpolates = torch.autograd.Variable(interpolates, requires_grad=True)
-    d_interpolates = dis(interpolates)
-    gradients = torch.autograd.grad(outputs=d_interpolates, inputs=interpolates,
-                                    grad_outputs=torch.ones(d_interpolates.size()).cuda(),
-                                    create_graph=True, retain_graph=True, only_inputs=True)[0]
-
-    gradients = gradients.view(gradients.size(0), -1)
-    gp = ((gradients.norm(2, dim=1) - 1) ** 2).mean()
-    return gp
 
 
 def genTSNE(_dataset, _FEModel):
@@ -342,20 +334,26 @@ if __name__ == '__main__':
         seenClass.remove(unseenClass)
 
         # Load WR2021 dataset
-        seenData = [WR2021.serialize(data) for data in WR2021.labeledFault(seenClass)]
-        unseenData = WR2021.serialize(WR2021.labeledFault(unseenClass)[0])
+        # seenData = [WR2021.serialize(data) for data in WR2021.labeledFault(seenClass)]
+        # unseenData = WR2021.serialize(WR2021.labeledFault(unseenClass)[0])
+        #
+        # seenData, dataMin, dataMax = N.rangeNormAll(seenData, -1, 1)
+        # unseenData = N.rangeNorm(unseenData, dataMin, dataMax, -1, 1)
+        #
+        # seenData = [MW.noOverLap(nData, 100) for nData in seenData]
+        # unseenData = MW.noOverLap(unseenData, 100)
+        # # seenData = [D.nOrderDiff(w, 4) for w in seenData]
+        # # unseenData = D.nOrderDiff(unseenData, 4)
+        #
+        # seenDataset = Dataset.SDHandler(seenData)
+        # trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
+        # unseenDataset = Dataset.SDHandler([unseenData])
 
-        seenData, dataMin, dataMax = N.rangeNormAll(seenData, -1, 1)
-        unseenData = N.rangeNorm(unseenData, dataMin, dataMax, -1, 1)
-
-        seenData = [MW.noOverLap(nData, 100) for nData in seenData]
-        unseenData = MW.noOverLap(unseenData, 100)
-        # seenData = [D.nOrderDiff(w, 4) for w in seenData]
-        # unseenData = D.nOrderDiff(unseenData, 4)
-
-        seenDataset = Dataset.SDHandler(seenData)
-        trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
-        unseenDataset = Dataset.SDHandler([unseenData])
+        # OR
+        path = '../../../_0_rawdata/WR2021_4090dataset_backup/{}/'.format(unseenClass)
+        trainDataset = Dataset.load(path + 'dataset_train.pkl')
+        testDataset = Dataset.load(path + 'dataset_test.pkl')
+        unseenDataset = Dataset.load(path + 'dataset_unseen.pkl')
 
         print(trainDataset.count())
         print(testDataset.count())
@@ -369,7 +367,7 @@ if __name__ == '__main__':
         matrix = G.degreeNorm(WR2021.getAdjMatrix())
         path = './result/model/STGCNeXt_V3.6/{}'.format(unseenClass)
         for file in sorted(os.listdir(path)):
-            print('file: {}'.format(file))
+            # print('file: {}'.format(file))
             fullPath = os.path.join(path, file)
             # FEModel = STDGCN.STDGCN(18, 5, 8, matrix).cuda()
             FEModel = STGCNeXt.STGCNeXt(18, 1, 8, matrix).cuda()
@@ -382,7 +380,17 @@ if __name__ == '__main__':
             testDatasetF = getFeatureDataset(FEModel, testDataset)
             unseenDatasetF = getFeatureDataset(FEModel, unseenDataset)
 
-            advTrain(trainDatasetF, testDatasetF, unseenDatasetF, FEModel, trainEpoch=5000)
+            advTrain(trainDatasetF, testDatasetF, unseenDatasetF, trainEpoch=500)
+            # disPath = './result/model/stgcnext_gan_v2/{}/{}/'.format(unseenClass, file)
+            # fullDisPath = ''
+            # for disFile in os.listdir(disPath):
+            #     if disFile.startswith('dis200_'):
+            #         fullDisPath = os.path.join(disPath, disFile)
+            # assert fullDisPath != ''
+            # DisModel = Models.Discriminator().cuda()
+            # DisModel.load_state_dict(torch.load(fullDisPath, map_location='cuda:0'))
+            # calcAdvAUC(DisModel, testDatasetF, unseenDatasetF)
+            # del DisModel
             del FEModel
 
         # draw tsne
