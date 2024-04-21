@@ -93,80 +93,105 @@ def calcDBLAcc(_model, _testDataset):
         (_, outputType) = torch.max(modelOutputs, 1)
         correctCount += torch.eq(outputType, label).sum().item()
     testAcc = correctCount / len(_testDataset)
-    print('test correct rate: {:.2f}%'.format(100 * testAcc))
+    # print('test correct rate: {:.2f}%'.format(100 * testAcc))
     return testAcc
 
 
-def ensemble(_modelTypes: List[str], _seenDataset, _unseenDataset):
-    assert len(_modelTypes) == 5
-
+def calcEnsembleAcc(_modelTypes: List[str], _testDataset):
     for _ in range(10):
         DBLs = []
         for _modelType in _modelTypes:
-            path = './result/model/{}/{}/'.format(_modelType, unseenClass)
-            fileName = sorted(os.listdir(path))[_]
-            fullPath = os.path.join(path, fileName)
+            _path = './result/model/{}/{}/'.format(_modelType, unseenClass)
+            fileName = sorted(os.listdir(_path))[_]
+            fullPath = os.path.join(_path, fileName)
             _model = getModel(_modelType).cuda()
             _model.load_state_dict(torch.load(fullPath, map_location='cuda:0'))
             _model.eval()
             DBLs.append(_model)
 
-        seenLoader = _seenDataset.getLoader(64)
-        unseenLoader = _unseenDataset.getLoader(64)
+        _dataloader = _testDataset.getLoader(64)
 
-        scores = []
-        for (feature, label) in seenLoader:
+        correctCount = 0
+        for (feature, label) in _dataloader:
             if GPU:
                 (feature, label) = (feature.cuda(), label.cuda())
             batchOutputs = []
             for D in DBLs:
                 modelOutputs = nn.functional.softmax(D(feature), dim=1)
-                modelOutputs = modelOutputs[:, :6].detach().cpu().numpy()
+                modelOutputs = modelOutputs[:, :6]
                 batchOutputs.append(modelOutputs)
-            batchMean = numpy.mean(batchOutputs, axis=0)
-            entropy = -numpy.sum(batchMean * numpy.log(batchMean), axis=1)
-            scores.append(entropy)
-        realScores = numpy.concatenate(scores, axis=None)
-        print(numpy.mean(realScores))
-
-        scores = []
-        for feature, label in unseenLoader:
-            if GPU:
-                (feature, label) = (feature.cuda(), label.cuda())
-            batchOutputs = []
-            for D in DBLs:
-                modelOutputs = nn.functional.softmax(D(feature), dim=1)
-                modelOutputs = modelOutputs[:, :6].detach().cpu().numpy()
-                batchOutputs.append(modelOutputs)
-            batchMean = numpy.mean(batchOutputs, axis=0)
-            entropy = -numpy.sum(batchMean * numpy.log(batchMean), axis=1)
-            scores.append(entropy)
-        fakeScores = numpy.concatenate(scores, axis=None)
-        print(numpy.mean(fakeScores))
-
-        printHist(realScores, fakeScores)
-        print('auc: {}'.format(calcAUC(fakeScores, realScores)))
+            batchOutputs = torch.stack(batchOutputs, dim=2)
+            batchMean = torch.mean(batchOutputs, dim=2)
+            (_, outputType) = torch.max(batchMean, 1)
+            correctCount += torch.eq(outputType, label).sum().item()
 
         del DBLs
+        testAcc = correctCount / len(_testDataset)
+        print('test correct rate: {}%'.format(100 * testAcc))
+        return testAcc
 
 
-def calcAUC(_RealScores: ndarray, _FakeScores: ndarray):
-    labels = [1] * len(_RealScores) + [0] * len(_FakeScores)
-    allScores = numpy.concatenate((_RealScores, _FakeScores), axis=0)
-    auc = roc_auc_score(labels, allScores)
-    return auc
+def confOSR(_FEModel, _testDataset1, _testDataset2):
+    _FEModel.eval()
+
+    allTestDataset = Dataset.merge(_testDataset1, _testDataset2)
+    _dataloader = allTestDataset.getLoader(64)
+
+    labels, scores = [], []
+    for (feature, label) in _dataloader:
+        labels.append(label)
+        if GPU:
+            (feature, label) = (feature.cuda(), label.cuda())
+        modelOutputs = nn.functional.softmax(_FEModel(feature), dim=1)
+        (conf, outputType) = torch.max(modelOutputs, 1)
+        scores.append(conf.detach().cpu())
+
+    labels = torch.cat(labels).numpy()
+    labels01 = numpy.where(labels == unseenClass, 0, 1)
+    scores = torch.cat(scores).numpy()
+    testAuc = roc_auc_score(labels01, scores)
+    print('{}'.format(testAuc))
+    return testAuc
 
 
-def printHist(_RealScores: ndarray, _FakeScores: ndarray):
-    numpy.set_printoptions(precision=2, suppress=True)
-    # hist1, _ = numpy.histogram(_RealScores, bins=numpy.arange(0, 1.01, 0.1), density=True)
-    # hist2, _ = numpy.histogram(_FakeScores, bins=numpy.arange(0, 1.01, 0.1), density=True)
-    hist1, bin1 = numpy.histogram(_RealScores, bins=10, density=True)
-    hist2, bin2 = numpy.histogram(_FakeScores, bins=10, density=True)
-    print(bin1)
-    print(hist1 * numpy.diff(bin1))
-    print(bin2)
-    print(hist2 * numpy.diff(bin2))
+def ensembleConfOSR(_modelTypes: List[str], _seenDataset, _unseenDataset):
+    assert len(_modelTypes) == 5
+    allTestDataset = Dataset.merge(_seenDataset, _unseenDataset)
+
+    for _ in range(10):
+        DBLs = []
+        for _modelType in _modelTypes:
+            _path = './result/model/{}/{}/'.format(_modelType, unseenClass)
+            fileName = sorted(os.listdir(_path))[_]
+            fullPath = os.path.join(_path, fileName)
+            _model = getModel(_modelType).cuda()
+            _model.load_state_dict(torch.load(fullPath, map_location='cuda:0'))
+            _model.eval()
+            DBLs.append(_model)
+
+        _dataloader = allTestDataset.getLoader(64)
+
+        labels, scores = [], []
+        for (feature, label) in _dataloader:
+            labels.append(label)
+            if GPU:
+                (feature, label) = (feature.cuda(), label.cuda())
+            batchOutputs = []
+            for D in DBLs:
+                modelOutputs = nn.functional.softmax(D(feature), dim=1)
+                modelOutputs = modelOutputs[:, :6].detach().cpu().numpy()
+                batchOutputs.append(modelOutputs)
+            batchMean = numpy.mean(batchOutputs, axis=0)
+            entropy = -numpy.sum(batchMean * numpy.log(batchMean), axis=1)
+            scores.append(entropy)
+
+        labels = torch.cat(labels).numpy()
+        labels01 = numpy.where(labels == unseenClass, 1, 0)
+        scores = numpy.concatenate(scores, axis=None)
+        testAuc = roc_auc_score(labels01, scores)
+        print('{}'.format(testAuc))
+
+        del DBLs
 
 
 if __name__ == '__main__':
@@ -178,20 +203,26 @@ if __name__ == '__main__':
         seenClass.remove(unseenClass)
 
         # Load WR2021 dataset
-        seenData = [WR2021.serialize(data) for data in WR2021.labeledFault(seenClass)]
-        unseenData = WR2021.serialize(WR2021.labeledFault(unseenClass)[0])
+        # seenData = [WR2021.serialize(data) for data in WR2021.labeledFault(seenClass)]
+        # unseenData = WR2021.serialize(WR2021.labeledFault(unseenClass)[0])
+        #
+        # seenData, dataMin, dataMax = N.rangeNormAll(seenData, -1, 1)
+        # unseenData = N.rangeNorm(unseenData, dataMin, dataMax, -1, 1)
+        #
+        # seenData = [MW.noOverLap(nData, 100) for nData in seenData]
+        # unseenData = MW.noOverLap(unseenData, 100)
+        # # seenData = [D.nOrderDiff(w, 4) for w in seenData]
+        # # unseenData = D.nOrderDiff(unseenData, 4)
+        #
+        # seenDataset = Dataset.SDHandler(seenData)
+        # trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
+        # unseenDataset = Dataset.SDHandler([unseenData])
 
-        seenData, dataMin, dataMax = N.rangeNormAll(seenData, -1, 1)
-        unseenData = N.rangeNorm(unseenData, dataMin, dataMax, -1, 1)
-
-        seenData = [MW.noOverLap(nData, 100) for nData in seenData]
-        unseenData = MW.noOverLap(unseenData, 100)
-        # seenData = [D.nOrderDiff(w, 4) for w in seenData]
-        # unseenData = D.nOrderDiff(unseenData, 4)
-
-        seenDataset = Dataset.SDHandler(seenData)
-        trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
-        unseenDataset = Dataset.SDHandler([unseenData])
+        # OR
+        path = '../../../_0_rawdata/WR2021_4090dataset_backup/{}/'.format(unseenClass)
+        trainDataset = Dataset.load(path + 'dataset_train.pkl')
+        testDataset = Dataset.load(path + 'dataset_test.pkl')
+        unseenDataset = Dataset.load(path + 'dataset_unseen.pkl')
 
         # Train DBL
         # for modelType in ['GAT']:  # ['CWCNN', 'CNN', 'LSTM', 'BiLSTM', 'CNNLSTM', 'GCN']:
@@ -201,7 +232,7 @@ if __name__ == '__main__':
         #         trainDBL(modelType, trainDataset, testDataset, unseenClass)
 
         # Print DBL result
-        # for modelType in ['CNN', 'ResNet', 'CWCNN', 'LSTM', 'BiLSTM', 'CNNLSTM', 'GCN', 'GAT']:
+        # for modelType in ['CNN', 'ResNet', 'CWCNN', 'LSTM', 'CNNLSTM', 'GCN']:  # 'GAT' 'BiLSTM'
         #     print(modelType)
         #     path = './result/model/{}/{}/'.format(modelType, unseenClass)
         #     for file in sorted(os.listdir(path)):
@@ -210,10 +241,12 @@ if __name__ == '__main__':
         #         model = getModel(modelType)
         #         model.cuda()
         #         model.load_state_dict(torch.load(fullPath, map_location='cuda:0'))
-        #         acc = calcDBLAcc(model, testDataset)
-        #         print('{}%'.format(100*acc))
+        #         # acc = calcDBLAcc(model, testDataset)
+        #         # print('{}%'.format(100*acc))
+        #         confOSR(model, testDataset, unseenDataset)
         #         del model
 
         # Calc DBL ensemble
         types = ['ResNet', 'CWCNN', 'LSTM', 'GCN', 'CNNLSTM']
-        ensemble(types, testDataset, unseenDataset)
+        calcEnsembleAcc(types, testDataset)
+        # ensembleConfOSR(types, testDataset, unseenDataset)

@@ -16,6 +16,7 @@ import _4_model.classifier.STDGCN as STDGCN
 import _4_model.classifier.STGCNeXt as STGCNeXt
 import _4_model.osr.MMOGAN.Models as Models
 import _6_network_analysis.TSNE as TSNE
+import _6_network_analysis.DecisionBoundary as DB
 
 GPU: bool = torch.cuda.is_available()
 
@@ -94,42 +95,27 @@ def calcFEAcc(_FEModel, _testDataset):
 
 
 def confOSR(_testDataset1, _testDataset2, _FEModel):
-    """
-    Show AUC result of Open-set Recognition
-    """
     _FEModel.eval()
 
-    seenLoader = _testDataset1.getLoader(64)
-    unseenLoader = _testDataset2.getLoader(64)
+    allTestDataset = Dataset.merge(_testDataset1, _testDataset2)
+    _dataloader = allTestDataset.getLoader(64)
 
-    correctCount = 0
-    outputs = []
-    for (feature, label) in seenLoader:
+    labels, scores = [], []
+    for (feature, label) in _dataloader:
+        labels.append(label)
         if GPU:
             (feature, label) = (feature.cuda(), label.cuda())
         if feature.ndim == 3:
             feature = feature.unsqueeze(3)
         modelOutputs = nn.functional.softmax(_FEModel(feature), dim=1)
         (conf, outputType) = torch.max(modelOutputs, 1)
-        correctCount += torch.eq(outputType, label).sum().item()
-        outputs.append(conf.detach().cpu())
-    testAcc = correctCount / len(_testDataset1)
-    print('test correct rate: {}'.format(testAcc))
-    realScores = torch.cat(outputs).numpy()
+        scores.append(conf.detach().cpu())
 
-    outputs = []
-    for feature, label in unseenLoader:
-        if GPU:
-            (feature, label) = (feature.cuda(), label.cuda())
-        if feature.ndim == 3:
-            feature = feature.unsqueeze(3)
-        modelOutputs = nn.functional.softmax(_FEModel(feature), dim=1)
-        (conf, outputType) = torch.max(modelOutputs, 1)
-        outputs.append(conf.detach().cpu())
-    fakeScores = torch.cat(outputs).numpy()
-
-    printHist(realScores, fakeScores)
-    print('auc: {}'.format(calcAUC(realScores, fakeScores)))
+    labels = torch.cat(labels).numpy()
+    labels01 = numpy.where(labels == unseenClass, 0, 1)
+    scores = torch.cat(scores).numpy()
+    auc = roc_auc_score(labels01, scores)
+    print('{}'.format(auc))
 
 
 def getFeatureDataset(_FEModel, _dataset):
@@ -241,51 +227,32 @@ def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, trainEpoch):
 
 
 def calcAdvAUC(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
-    DisModelClone = copy.deepcopy(_DisModel)
-    DisModelClone.train()
+    _DisModel.eval()
 
-    seenLoader = _seenDatasetF.getLoader(64)
-    unseenLoader = _unseenDatasetF.getLoader(64)
+    allTestDataset = Dataset.merge(_seenDatasetF, _unseenDatasetF)
+    _dataloader = allTestDataset.getLoader(64)
 
-    features, labels, outputs, scores = [], [], [], []
-    for data, label in seenLoader:
+    # seenLoader = _seenDatasetF.getLoader(64)
+    # unseenLoader = _unseenDatasetF.getLoader(64)
+
+    features, labels, scores = [], [], []
+    for data, label in _dataloader:
+        features.append(data)
         labels.append(label)
         if GPU:
             (data, label) = (data.cuda(), label.cuda())
-        predict = DisModelClone(data)
-        features.append(data.cpu())
-        # count += torch.sum(predict > 0.5).item()
+        predict = _DisModel(data)
         scores.append(predict.cpu().detach())
-    # print(count / len(testDataset))
-    outputs += scores
-    realScores = torch.cat(scores).numpy()
 
-    # count = 0
-    scores = []
-    for data, label in unseenLoader:
-        labels.append(label)
-        if GPU:
-            (data, label) = (data.cuda(), label.cuda())
-        predict = DisModelClone(data)
-        features.append(data.cpu())
-        # count += torch.sum(predict > 0.5).item()
-        scores.append(predict.cpu().detach())
-    # print(count / len(testDataset))
-    outputs += scores
-    fakeScores = torch.cat(scores).numpy()
-
-    del DisModelClone
-
-    printHist(realScores, fakeScores)
-    auc = calcAUC(realScores, fakeScores)
-    print('{}%'.format(100 * auc))
+    features = torch.cat(features).numpy()
+    labels = torch.cat(labels).numpy()
+    labels01 = numpy.where(labels == unseenClass, 0, 1)
+    scores = torch.cat(scores).numpy()
+    auc = roc_auc_score(labels01, scores)
+    print('{}'.format(auc))
 
     if saveDB is not None:
-        import _6_network_analysis.DecisionBoundary as DB
-        features = torch.cat(features).numpy()
-        labels = torch.cat(labels).numpy()
-        outputs = torch.cat(outputs).numpy()
-        DB.TSNEAndExecute(features, labels, outputs, fileName=str(saveDB))
+        DB.TSNEAndExecute(features, labels, scores, fileName=str(saveDB))
 
     return auc
 
@@ -312,18 +279,6 @@ def calcAUC(_RealScores: ndarray, _FakeScores: ndarray):
     allScores = numpy.concatenate((_RealScores, _FakeScores), axis=0)
     auc = roc_auc_score(labels, allScores)
     return auc
-
-
-def printHist(_RealScores: ndarray, _FakeScores: ndarray):
-    # numpy.set_printoptions(precision=2, suppress=True)
-    # hist1, _ = numpy.histogram(_RealScores, bins=numpy.arange(0, 1.01, 0.1), density=True)
-    # hist2, _ = numpy.histogram(_FakeScores, bins=numpy.arange(0, 1.01, 0.1), density=True)
-    # hist1, bin1 = numpy.histogram(_RealScores, bins=10, density=True)
-    # hist2, bin2 = numpy.histogram(_FakeScores, bins=10, density=True)
-    # print(hist1 * 10)  # numpy.diff(bin1)
-    # print(hist2 * 10)
-    print('real score: {:.2f}±{:.2f}'.format(numpy.mean(_RealScores), numpy.std(_RealScores)))
-    print('fake score: {:.2f}±{:.2f}'.format(numpy.mean(_FakeScores), numpy.std(_FakeScores)))
 
 
 if __name__ == '__main__':
@@ -373,14 +328,14 @@ if __name__ == '__main__':
             FEModel = STGCNeXt.STGCNeXt(18, 1, 8, matrix).cuda()
             FEModel.load_state_dict(torch.load(fullPath, map_location='cuda:0'))
 
-            # calcTestAcc(FEModel, testDataset)
-            # confOSR(testDataset, unseenDataset, FEModel)
+            # calcFEAcc(FEModel, testDataset)
+            confOSR(testDataset, unseenDataset, FEModel)
 
-            trainDatasetF = getFeatureDataset(FEModel, trainDataset)
-            testDatasetF = getFeatureDataset(FEModel, testDataset)
-            unseenDatasetF = getFeatureDataset(FEModel, unseenDataset)
-
-            advTrain(trainDatasetF, testDatasetF, unseenDatasetF, trainEpoch=500)
+            # trainDatasetF = getFeatureDataset(FEModel, trainDataset)
+            # testDatasetF = getFeatureDataset(FEModel, testDataset)
+            # unseenDatasetF = getFeatureDataset(FEModel, unseenDataset)
+            #
+            # advTrain(trainDatasetF, testDatasetF, unseenDatasetF, trainEpoch=500)
             # disPath = './result/model/stgcnext_gan_v2/{}/{}/'.format(unseenClass, file)
             # fullDisPath = ''
             # for disFile in os.listdir(disPath):
@@ -392,6 +347,8 @@ if __name__ == '__main__':
             # calcAdvAUC(DisModel, testDatasetF, unseenDatasetF)
             # del DisModel
             del FEModel
+
+        del trainDataset, testDataset, unseenDataset
 
         # draw tsne
         # genTSNE(Dataset.merge(testDataset, unseenDataset), FEModel)
