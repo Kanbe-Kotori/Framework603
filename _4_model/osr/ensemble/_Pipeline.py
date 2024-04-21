@@ -98,11 +98,11 @@ def calcDBLAcc(_model, _testDataset):
 
 
 def calcEnsembleAcc(_modelTypes: List[str], _testDataset):
-    for _ in range(10):
+    for times in range(10):
         DBLs = []
         for _modelType in _modelTypes:
             _path = './result/model/{}/{}/'.format(_modelType, unseenClass)
-            fileName = sorted(os.listdir(_path))[_]
+            fileName = sorted(os.listdir(_path))[times]
             fullPath = os.path.join(_path, fileName)
             _model = getModel(_modelType).cuda()
             _model.load_state_dict(torch.load(fullPath, map_location='cuda:0'))
@@ -128,7 +128,6 @@ def calcEnsembleAcc(_modelTypes: List[str], _testDataset):
         del DBLs
         testAcc = correctCount / len(_testDataset)
         print('test correct rate: {}%'.format(100 * testAcc))
-        return testAcc
 
 
 def confOSR(_FEModel, _testDataset1, _testDataset2):
@@ -211,8 +210,6 @@ if __name__ == '__main__':
         #
         # seenData = [MW.noOverLap(nData, 100) for nData in seenData]
         # unseenData = MW.noOverLap(unseenData, 100)
-        # # seenData = [D.nOrderDiff(w, 4) for w in seenData]
-        # # unseenData = D.nOrderDiff(unseenData, 4)
         #
         # seenDataset = Dataset.SDHandler(seenData)
         # trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
