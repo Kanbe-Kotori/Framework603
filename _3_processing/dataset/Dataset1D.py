@@ -18,17 +18,18 @@ class Dataset1D(data.Dataset):
     def __getitem__(self, index):
         return self.listData[index]
 
-    def getLoader(self, batchSize) -> data.DataLoader:
+    def getLoader(self, batchSize, shuffle=True) -> data.DataLoader:
         """
         Construct the DataLoader of the dataset.
 
         :param batchSize: batch size
+        :param shuffle: whether shuffle the dataset.
         :return: torch.utils.data.DataLoader object.
         """
         return data.DataLoader(
             dataset=self,
             batch_size=batchSize,
-            shuffle=True
+            shuffle=shuffle
         )
 
     def count(self):
@@ -82,7 +83,7 @@ def save(dataset: Dataset1D, filePath: str, fileName: str) -> None:
         os.makedirs(filePath)
     fullPath = os.path.join(filePath, fileName)
     with open(fullPath, 'wb') as f:
-        pickle.dump(dataset, f)
+        pickle.dump(dataset.listData, f)
         f.close()
 
 
