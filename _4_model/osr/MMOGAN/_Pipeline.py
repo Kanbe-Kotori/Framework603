@@ -176,7 +176,7 @@ def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, trainEpoch):
             #  Train Generator
             # -----------------
 
-            for _ in range(5):
+            for _ in range(3):
                 optimizerG.zero_grad()
                 z = torch.tensor(numpy.random.normal(0, 1, (batchSize, 100)), dtype=torch.float).cuda()
                 genFeature = _GenModel(z)
@@ -214,11 +214,11 @@ def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, trainEpoch):
 
         if epoch % 10 == 0:
             print("epoch {}:".format(epoch))
-            auc = calcAdvAUC(_DisModel, _seenDatasetF, _unseenDatasetF)
+            auc = calcAdvAUC(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None)  # '{}_{}'.format(file, epoch)
             listAUC.append(auc)
 
         if epoch % 100 == 0:
-            torch.save(_GenModel.state_dict(), savePath + 'gen{}.pkl'.format(epoch))
+            # torch.save(_GenModel.state_dict(), savePath + 'gen{}.pkl'.format(epoch))
             torch.save(_DisModel.state_dict(), savePath + 'dis{}_{:.2f}.pkl'.format(epoch, 100*auc))
 
     import _7_visualization.WaveformVisualization as Wave
@@ -227,8 +227,7 @@ def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, trainEpoch):
 
 
 def calcAdvAUC(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
-    _DisModel.eval()
-
+    _DisModel1 = copy.deepcopy(_DisModel)
     allTestDataset = Dataset.merge(_seenDatasetF, _unseenDatasetF)
     _dataloader = allTestDataset.getLoader(64)
 
@@ -241,8 +240,10 @@ def calcAdvAUC(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
         labels.append(label)
         if GPU:
             (data, label) = (data.cuda(), label.cuda())
-        predict = _DisModel(data)
+        predict = _DisModel1(data)
         scores.append(predict.cpu().detach())
+
+    del _DisModel1
 
     features = torch.cat(features).numpy()
     labels = torch.cat(labels).numpy()
@@ -309,16 +310,12 @@ if __name__ == '__main__':
         trainDataset = Dataset.load(path + 'dataset_train.pkl')
         testDataset = Dataset.load(path + 'dataset_test.pkl')
         unseenDataset = Dataset.load(path + 'dataset_unseen.pkl')
+        _, unseenDataset = Dataset.split(unseenDataset, 0.7, seed=19260817)
 
         print(trainDataset.count())
         print(testDataset.count())
         print(unseenDataset.count())
 
-        # step 1
-        # for _ in range(10):
-        #     print(_)
-        #     FEModel = trainFEModel(trainDataset, testDataset, trainEpoch=300, printInfo=False, saveModel=True)
-        # or
         matrix = G.degreeNorm(WR2021.getAdjMatrix())
         path = './result/model/STGCNeXt_V3.6/{}'.format(unseenClass)
         for file in sorted(os.listdir(path)):
@@ -329,17 +326,18 @@ if __name__ == '__main__':
             FEModel.load_state_dict(torch.load(fullPath, map_location='cuda:0'))
 
             # calcFEAcc(FEModel, testDataset)
-            confOSR(testDataset, unseenDataset, FEModel)
+            # confOSR(testDataset, unseenDataset, FEModel)
 
-            # trainDatasetF = getFeatureDataset(FEModel, trainDataset)
-            # testDatasetF = getFeatureDataset(FEModel, testDataset)
-            # unseenDatasetF = getFeatureDataset(FEModel, unseenDataset)
-            #
-            # advTrain(trainDatasetF, testDatasetF, unseenDatasetF, trainEpoch=500)
-            # disPath = './result/model/stgcnext_gan_v2/{}/{}/'.format(unseenClass, file)
+            trainDatasetF = getFeatureDataset(FEModel, trainDataset)
+            testDatasetF = getFeatureDataset(FEModel, testDataset)
+            unseenDatasetF = getFeatureDataset(FEModel, unseenDataset)
+
+            advTrain(trainDatasetF, testDatasetF, unseenDatasetF, trainEpoch=1000)
+            # OR
+            # disPath = './result/model/stgcnext_gan_v2.1/{}/{}/'.format(unseenClass, file)
             # fullDisPath = ''
             # for disFile in os.listdir(disPath):
-            #     if disFile.startswith('dis200_'):
+            #     if disFile.startswith('dis400_'):
             #         fullDisPath = os.path.join(disPath, disFile)
             # assert fullDisPath != ''
             # DisModel = Models.Discriminator().cuda()
@@ -349,12 +347,3 @@ if __name__ == '__main__':
             del FEModel
 
         del trainDataset, testDataset, unseenDataset
-
-        # draw tsne
-        # genTSNE(Dataset.merge(testDataset, unseenDataset), FEModel)
-
-        # test through conf
-        # confOSR(testDataset, unseenDataset, FEModel)
-
-        # step 2
-        # advTrain(trainDataset, testDataset, unseenDataset, FEModel, trainEpoch=4000)

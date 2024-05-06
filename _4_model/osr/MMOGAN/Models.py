@@ -26,12 +26,12 @@ class Discriminator(nn.Module):
     def __init__(self, inputSize=512):
         super(Discriminator, self).__init__()
         self.main = nn.Sequential(
-            nn.Linear(inputSize, 512),
+            nn.Linear(inputSize, 256),
             nn.ReLU(True),
-            nn.Linear(512, 256),
-            nn.BatchNorm1d(256),
+            nn.Linear(256, 64),
+            nn.BatchNorm1d(64),
             nn.ReLU(True),
-            nn.Linear(256, 1),
+            nn.Linear(64, 1),
             nn.Sigmoid(),
         )
 

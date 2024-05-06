@@ -11,6 +11,7 @@ from typing import List, Tuple, Union
 class Dataset1D(data.Dataset):
     def __init__(self):
         self.listData: list[tuple[torch.Tensor, int]] = []
+        self.shuffled: bool = False
 
     def __len__(self):
         return len(self.listData)
@@ -18,7 +19,7 @@ class Dataset1D(data.Dataset):
     def __getitem__(self, index):
         return self.listData[index]
 
-    def getLoader(self, batchSize, shuffle=True) -> data.DataLoader:
+    def getLoader(self, batchSize, shuffle=None) -> data.DataLoader:
         """
         Construct the DataLoader of the dataset.
 
@@ -26,10 +27,14 @@ class Dataset1D(data.Dataset):
         :param shuffle: whether shuffle the dataset.
         :return: torch.utils.data.DataLoader object.
         """
+        if shuffle is not None and not self.shuffled:
+            random.seed(shuffle)
+            random.shuffle(self.listData)
+            self.shuffled = True
         return data.DataLoader(
             dataset=self,
             batch_size=batchSize,
-            shuffle=shuffle
+            shuffle=False
         )
 
     def count(self):
