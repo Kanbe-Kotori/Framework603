@@ -72,7 +72,7 @@ def trainDBL(_modelType: str, _trainDataset, _testDataset, trainEpoch=1000):
         # scheduler.step()
 
     testAcc = calcDBLAcc(_model, testDataset)
-    filePath = os.path.join('./result/model/', _modelType, str(unseenClass))
+    filePath = os.path.join('result/model_backup/', _modelType, str(unseenClass))
     from datetime import datetime
     fileName = datetime.now().strftime("%H%M%S") + '-{:.2f}.pkl'.format(100 * testAcc)
     fileName = os.path.join(filePath, fileName)
@@ -214,19 +214,21 @@ if __name__ == '__main__':
         # seenDataset = Dataset.SDHandler(seenData)
         # trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
         # unseenDataset = Dataset.SDHandler([unseenData])
+        # _, unseenDataset = Dataset.split(unseenDataset, 0.7, seed=19260817)
 
         # OR
         path = '../../../_0_rawdata/WR2021_4090dataset_backup/{}/'.format(unseenClass)
         trainDataset = Dataset.load(path + 'dataset_train.pkl')
         testDataset = Dataset.load(path + 'dataset_test.pkl')
         unseenDataset = Dataset.load(path + 'dataset_unseen.pkl')
+        _, unseenDataset = Dataset.split(unseenDataset, 0.7, seed=19260817)
 
         # Train DBL
         # for modelType in ['GAT']:  # ['CWCNN', 'CNN', 'LSTM', 'BiLSTM', 'CNNLSTM', 'GCN']:
         #     print(modelType)
         #     for _ in range(1):
         #         print(str(_))
-        #         trainDBL(modelType, trainDataset, testDataset, unseenClass)
+        #         trainDBL(modelType, trainDataset, testDataset, 300)
 
         # Print DBL result
         # for modelType in ['CNN', 'ResNet', 'CWCNN', 'LSTM', 'CNNLSTM', 'GCN']:  # 'GAT' 'BiLSTM'
@@ -244,6 +246,6 @@ if __name__ == '__main__':
         #         del model
 
         # Calc DBL ensemble
-        types = ['ResNet', 'CWCNN', 'LSTM', 'GCN', 'CNNLSTM']
+        types = ['ResNet', 'CWCNN', 'CNNLSTM', 'GCN', 'CNNLSTM']
         calcEnsembleAcc(types, testDataset)
         # ensembleConfOSR(types, testDataset, unseenDataset)

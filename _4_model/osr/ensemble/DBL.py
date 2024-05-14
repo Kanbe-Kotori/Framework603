@@ -61,9 +61,14 @@ class CNNLSTM(nn.Module):
         self.lstm1 = nn.LSTM(18, 64, batch_first=True, num_layers=1)
         self.lstm2 = nn.LSTM(64, 64, batch_first=True, num_layers=1)
 
-        self.fc = nn.Linear(128, 8)
+        self.fc = nn.Linear(128, 512)
+        self.output = nn.Linear(512, 8)
 
     def forward(self, x):
+        z = self.latent(x)
+        return self.output(z)
+
+    def latent(self, x):
         x1 = x.permute(0, 2, 1)
 
         x = self.conv(x)
