@@ -27,7 +27,14 @@ class Dataset1D(data.Dataset):
         :param shuffle: whether shuffle the dataset.
         :return: torch.utils.data.DataLoader object.
         """
-        if shuffle is not None and not self.shuffled:
+        if shuffle is None:
+            return data.DataLoader(
+                dataset=self,
+                batch_size=batchSize,
+                shuffle=True
+            )
+
+        if not self.shuffled:
             random.seed(shuffle)
             random.shuffle(self.listData)
             self.shuffled = True
