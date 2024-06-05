@@ -1,9 +1,11 @@
+import os
 import numpy
 import torch
 import torch.nn as nn
 from sklearn.metrics import roc_auc_score
+from scipy.stats import weibull_min
 
-import Models
+import Models as Models
 import _1_dataloading.WR2021DataManager as WR2021
 import _2_preprocessing.Normalization as N
 import _2_preprocessing.MovingWindow as MW
@@ -12,32 +14,38 @@ import _3_processing.dataset.Dataset1D as Dataset
 GPU: bool = torch.cuda.is_available()
 
 
-def train(_trainDataset):
+def train(_trainDataset, saveModel=True):
     dataloader = _trainDataset.getLoader(64)
 
+    # _model = Models.BWCNN()
     _model = Models.BWCNN_LA(18, 6)
     optimizer = torch.optim.Adam(_model.parameters())
     costFunc = nn.CrossEntropyLoss(reduction='mean')
 
     if GPU:
-        _model.cuda()
-        costFunc.cuda()
+        _model.cuda(1)
+        costFunc.cuda(1)
 
-    for epoch in range(1, 2001):
+    for epoch in range(1, 1001):
         _model.train()
         listL1, listL2 = [], []
         correctCount = 0
         for (feature, label) in dataloader:
             if GPU:
-                (feature, label) = (feature.cuda(), label.cuda())
+                (feature, label) = (feature.cuda(1), label.cuda(1))
             optimizer.zero_grad()
 
             _model.eval()
-            logit = _model(feature)[0]
+            logits = _model(feature)
             kl = _model.kl_losses * 1e-6
-            ls = costFunc(logit, label)
+            # ls = costFunc(logits, label)
+            ls = torch.tensor(0.).cuda(1)
+            for i in range(3):
+                ls += costFunc(logits[i], label) / 3
             listL1.append(kl.item())
             listL2.append(ls.item())
+
+            logit = torch.stack(logits, dim=0).mean(dim=0)
             (_, outputType) = torch.max(logit.data, 1)
             correctCount += torch.eq(outputType, label).sum().item()
 
@@ -48,12 +56,20 @@ def train(_trainDataset):
             optimizer.zero_grad()
 
         meanL1, meanL2 = numpy.mean(listL1), numpy.mean(listL2)
-        if epoch % 10 == 0:
-            print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(_trainDataset)))
-            print('Mean Loss: {:.3f} + {:.3f}'.format(meanL1, meanL2))
-        if epoch % 10 == 0:
+        # if epoch % 500 == 0:
+        #     print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(_trainDataset)))
+        #     print('Mean Loss: {:.3f} + {:.3f}'.format(meanL1, meanL2))
+        if epoch % 200 == 0:
+        #     print('epoch {}'.format(epoch))
             calcAUC(_model, testDataset, unseenDataset)
 
+    if saveModel:
+        path = './result/model/{}/'.format(unseenClass)
+        if not os.path.exists(path):
+            os.makedirs(path)
+        torch.save(_model.state_dict(), path + 'promo_{}.pkl'.format(times))
+
+    return _model
 
 def get_nusa_score(W, feats):
     proj = torch.mm((torch.mm(W.T, torch.inverse(torch.mm(W, W.T)))), W)
@@ -70,31 +86,36 @@ def calcAUC(_model, _tDataset1, _tDataset2):
 
     labels, scores = [], []
     feats = []
-    weights = []
+    weights = [], [], []
+    # weight = []
     for (feature, label) in _dataloader:
         labels.append(label)
         if GPU:
-            feature = feature.cuda()
-        logit = _model(feature)[0]
-        feats.append(_model.features[0])
-        weights.append([_model.classifiers[0].weight, _model.classifiers[0].bias])
+            feature = feature.cuda(1)
+        logit = _model(feature)
+        feats.append(_model.features)
+        # weight.append([_model.classifier.weight, _model.classifier.bias])
+        for i in range(3):
+            weights[i].append([_model.classifiers[i].weight, _model.classifiers[i].bias])
 
-    # feats = torch.cat(feats, 0)
     for i in range(len(feats)):
-        score = get_nusa_score(weights[i][0][0], feats[i])
+        # score = get_nusa_score(weight[i][0][0], feats[i])
+        score = 0.
+        for j in range(3):
+            score += get_nusa_score(weights[j][i][0][0], feats[i][j]) / 3
         scores.append(score)
     scores = numpy.concatenate(scores, 0)
 
     labels = torch.cat(labels).numpy()
-    labels01 = numpy.where(labels == unseenClass, 0, 1)
+    labels01 = numpy.where(labels == unseenClass, 1, 0)
 
-    labels0 = numpy.where(labels == unseenClass)[0]
-    labels1 = numpy.where(labels != unseenClass)[0]
-    print('open scores: {}'.format(numpy.mean(scores[labels0], axis=0)))
-    print('close scores: {}'.format(numpy.mean(scores[labels1], axis=0)))
+    # labels0 = numpy.where(labels == unseenClass)[0]
+    # labels1 = numpy.where(labels != unseenClass)[0]
+    # print('open scores: {}'.format(numpy.mean(scores[labels0], axis=0)))
+    # print('close scores: {}'.format(numpy.mean(scores[labels1], axis=0)))
 
     testAuc = roc_auc_score(labels01, scores)
-    print('{}'.format(testAuc))
+    print('auc: {}'.format(testAuc))
     return testAuc
 
 
@@ -132,4 +153,13 @@ if __name__ == "__main__":
         print(unseenDataset.count())
 
         # Step 1
-        train(trainDataset)
+        for times in range(10):
+            # print(times)
+            # model = train(trainDataset, saveModel=True)
+            # or
+            model = Models.BWCNN_LA(18, 6)
+            model.load_state_dict(torch.load('./result/model/{}/promo_{}.pkl'.format(unseenClass, times)))
+            model.cuda(1)
+            calcAUC(model, testDataset, unseenDataset)
+        # times = 0
+        # train(trainDataset, saveModel=False)

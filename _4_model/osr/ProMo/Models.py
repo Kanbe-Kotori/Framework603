@@ -3,6 +3,77 @@ import torch.nn as nn
 from Layers import ModuleWrapper, BBBConv1d, BBBLinear
 
 
+class BWCNN(ModuleWrapper):
+    def __init__(self, bn_affine: bool = False, activation_type='relu', track_state=False) -> None:
+        super().__init__()
+
+        self.priors = {
+            'prior_mu': 0,
+            'prior_sigma': 0.1,
+            'posterior_mu_initial': (0, 0.1),  # (mean, std) normal_
+            'posterior_rho_initial': (-5, 0.1),  # (mean, std) normal_
+        }
+
+        self.bn_affine = bn_affine
+        self.track_state=track_state
+
+        if activation_type == 'softplus':
+            self.act = nn.Softplus
+        elif activation_type == 'relu':
+            self.act = nn.ReLU
+        else:
+            raise ValueError("Only softplus or relu supported")
+
+        self.CWConv1 = BBBConv1d(18, 18, 7, 1, 3, priors=self.priors, groups=18)
+        self.bn = nn.BatchNorm1d(18, momentum=1, track_running_stats=self.track_state, affine=self.bn_affine)
+        self.FA_pooling = lambda x, dim: torch.mean(x, dim=dim, keepdim=True)
+
+        self.CWConv2 = nn.Sequential(
+            BBBConv1d(18, 54, 3, 1, 1, priors=self.priors, groups=18),
+            nn.BatchNorm1d(54, momentum=1, track_running_stats=self.track_state, affine=self.bn_affine),
+            self.act()
+        )
+
+        self.CWConv3 = nn.Sequential(
+            BBBConv1d(54, 108, 3, 1, 1, priors=self.priors, groups=18),
+            nn.BatchNorm1d(108, momentum=1, track_running_stats=self.track_state, affine=self.bn_affine),
+            self.act()
+        )
+
+        self.CWConv4 = nn.Sequential(
+            BBBConv1d(108, 108, 3, 1, 1, priors=self.priors, groups=18),
+            nn.BatchNorm1d(108, momentum=1, track_running_stats=self.track_state, affine=self.bn_affine),
+            self.act()
+        )
+
+        self.pooling = lambda x, dim: torch.mean(x, dim)
+
+        self.fc = BBBLinear(108, 512, priors=self.priors)
+        self.classifier = BBBLinear(512, 6, priors=self.priors)
+
+    def forward(self, x):
+        x = self.CWConv1(x)
+        w = self.FA_pooling(x, dim=2)
+        x = nn.functional.relu(self.bn(x * w))
+
+        x = self.CWConv2(x)
+        x = self.CWConv3(x)
+        x = self.CWConv4(x)
+
+        x = self.pooling(x, dim=-1).reshape(-1, 108)
+        z = self.fc(x)
+        self.features = z
+        x = self.classifier(z)
+
+        kl = 0.0
+        for module in self.modules():
+            if hasattr(module, 'kl_loss'):
+                kl = kl + module.kl_loss()
+        self.kl_losses = kl
+
+        return x
+
+
 class BWCNN_LA(ModuleWrapper):
     name = "BWCNN_LA"
 
@@ -18,15 +89,15 @@ class BWCNN_LA(ModuleWrapper):
 
         self.priors = {
             'prior_mu': 0,
-            'prior_sigma': 0.1,
-            'posterior_mu_initial': (0, 0.1),  # (mean, std) normal_
-            'posterior_rho_initial': (-5, 0.1),  # (mean, std) normal_
+            'prior_sigma': 0.07,
+            'posterior_mu_initial': (0, 0.07),  # (mean, std) normal_
+            'posterior_rho_initial': (-10, 0.07),  # (mean, std) normal_
         }
 
         self.in_channels = in_channels
         self.num_classes = num_classes
         self.num_channels = (32, 64, 64)
-        self.kernel_size = (5, 5, 4)
+        self.kernel_size = (7, 5, 4)
         self.pool_size = (2, 2, 2)
         self.bn_affine = bn_affine
         self.track_state = track_state
@@ -52,7 +123,6 @@ class BWCNN_LA(ModuleWrapper):
         self.backbone = self.construct_feats()
         self.flatten = nn.Flatten()
         self.construct_heads()
-        # self.classifier = BBBLinear(128, self.num_classes, priors=self.priors)
         self.classifiers = nn.ModuleList([self.BBBLinear(32*3, self.num_classes, priors=self.priors),
                                           self.BBBLinear(64*3, self.num_classes, priors=self.priors),
                                           self.BBBLinear(128*3, self.num_classes, priors=self.priors),
