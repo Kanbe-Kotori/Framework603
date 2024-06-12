@@ -4,6 +4,7 @@ import torch
 import torch.nn as nn
 import numpy
 from numpy import ndarray
+from scipy.stats import weibull_min
 from sklearn.metrics import roc_auc_score
 
 import _1_dataloading.WR2021DataManager as WR2021
@@ -14,6 +15,7 @@ import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 import _4_model.classifier.STDGCN as STDGCN
 import _4_model.classifier.STGCNeXt as STGCNeXt
+import _4_model.osr.ensemble.DBL as DBL
 import _4_model.osr.MMOGAN.Models as Models
 import _6_network_analysis.TSNE as TSNE
 import _6_network_analysis.DecisionBoundary as DB
@@ -118,6 +120,45 @@ def confOSR(_testDataset1, _testDataset2, _FEModel):
     print('{}'.format(auc))
 
 
+def evtOSR(_trainDataset, _testDataset1, _testDataset2, _FEModel):
+    _FEModel.eval()
+
+    allTestDataset = Dataset.merge(_testDataset1, _testDataset2)
+    _trainDataloader = _trainDataset.getLoader(64)
+    _testDataloader = allTestDataset.getLoader(64)
+
+    trainScores = []
+    for (feature, label) in _trainDataloader:
+        if GPU:
+            (feature, label) = (feature.cuda(), label.cuda())
+        if feature.ndim == 3:
+            feature = feature.unsqueeze(3)
+        modelOutputs = nn.functional.softmax(_FEModel(feature), dim=1)
+        (conf, outputType) = torch.max(modelOutputs, 1)
+        trainScores.append(conf.detach().cpu())
+
+    trainScores = numpy.concatenate(trainScores)
+    shape, loc, scale = weibull_min.fit(trainScores)
+
+    labels, scores = [], []
+    for (feature, label) in _testDataloader:
+        labels.append(label)
+        if GPU:
+            (feature, label) = (feature.cuda(), label.cuda())
+        if feature.ndim == 3:
+            feature = feature.unsqueeze(3)
+        modelOutputs = nn.functional.softmax(_FEModel(feature), dim=1)
+        (conf, outputType) = torch.max(modelOutputs, 1)
+        score = weibull_min.pdf(conf.detach().cpu().numpy(), shape, loc=loc, scale=scale)
+        scores.append(score)
+
+    labels = torch.cat(labels).numpy()
+    labels01 = numpy.where(labels == unseenClass, 0, 1)
+    scores = numpy.concatenate(scores)
+    auc = roc_auc_score(labels01, scores)
+    print('{}'.format(auc))
+
+
 def getFeatureDataset(_FEModel, _dataset):
     featureDataset = Dataset.Dataset1D()
     dataloader = _dataset.getLoader(64)
@@ -146,8 +187,8 @@ def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, trainEpoch):
     _GenModel.apply(Models.weights_init)
     _DisModel.apply(Models.weights_init)
     costFunc = nn.BCELoss()
-    optimizerG = torch.optim.Adam(_GenModel.parameters(), lr=1e-5)
-    optimizerD = torch.optim.Adam(_DisModel.parameters(), lr=1e-5)
+    optimizerG = torch.optim.Adam(_GenModel.parameters(), lr=5e-6)
+    optimizerD = torch.optim.Adam(_DisModel.parameters(), lr=5e-6)
 
     if GPU:
         _GenModel.cuda()
@@ -223,11 +264,14 @@ def advTrain(_trainDatasetF, _seenDatasetF, _unseenDatasetF, trainEpoch):
 
     import _7_visualization.WaveformVisualization as Wave
     aucArr = numpy.array(listAUC)
-    Wave.singleSensor(aucArr, savePath, 'auc.png')
+    Wave.singleSensor(aucArr, savePath, 'auc.png', tickRange=10)
 
 
 def calcAdvAUC(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
+    # _DisModel.eval()
     _DisModel1 = copy.deepcopy(_DisModel)
+    _DisModel1.train()
+
     allTestDataset = Dataset.merge(_seenDatasetF, _unseenDatasetF)
     _dataloader = allTestDataset.getLoader(64)
 
@@ -236,6 +280,46 @@ def calcAdvAUC(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
 
     features, labels, scores = [], [], []
     for data, label in _dataloader:
+        features.append(data)
+        labels.append(label)
+        if GPU:
+            (data, label) = (data.cuda(), label.cuda())
+        predict = _DisModel1(data)
+        scores.append(predict.cpu().detach())
+
+    del _DisModel1
+
+    features = torch.cat(features).numpy()
+    labels = torch.cat(labels).numpy()
+    labels01 = numpy.where(labels == unseenClass, 0, 1)
+    scores = torch.cat(scores).numpy()
+    auc = roc_auc_score(labels01, scores)
+    print('{}'.format(auc))
+
+    if saveDB is not None:
+        DB.TSNEAndExecute(features, labels, scores, fileName=str(saveDB))
+
+    return auc
+
+
+def calcAdvAUC2(_DisModel, _seenDatasetF, _unseenDatasetF, saveDB=None):
+    # _DisModel.eval()
+    _DisModel1 = copy.deepcopy(_DisModel)
+    _DisModel1.train()
+
+    seenLoader = _seenDatasetF.getLoader(64, shuffle=False)
+    unseenLoader = _unseenDatasetF.getLoader(64, shuffle=False)
+
+    features, labels, scores = [], [], []
+    for data, label in seenLoader:
+        features.append(data)
+        labels.append(label)
+        if GPU:
+            (data, label) = (data.cuda(), label.cuda())
+        predict = _DisModel1(data)
+        scores.append(predict.cpu().detach())
+
+    for data, label in unseenLoader:
         features.append(data)
         labels.append(label)
         if GPU:
@@ -290,39 +374,47 @@ if __name__ == '__main__':
         seenClass.remove(unseenClass)
 
         # Load WR2021 dataset
-        # seenData = [WR2021.serialize(data) for data in WR2021.labeledFault(seenClass)]
-        # unseenData = WR2021.serialize(WR2021.labeledFault(unseenClass)[0])
-        #
-        # seenData, dataMin, dataMax = N.rangeNormAll(seenData, -1, 1)
-        # unseenData = N.rangeNorm(unseenData, dataMin, dataMax, -1, 1)
-        #
-        # seenData = [MW.noOverLap(nData, 100) for nData in seenData]
-        # unseenData = MW.noOverLap(unseenData, 100)
-        # # seenData = [D.nOrderDiff(w, 4) for w in seenData]
-        # # unseenData = D.nOrderDiff(unseenData, 4)
-        #
-        # seenDataset = Dataset.SDHandler(seenData)
-        # trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
-        # unseenDataset = Dataset.SDHandler([unseenData])
+        seenData = [WR2021.serialize(data) for data in WR2021.labeledFault(seenClass)]
+        unseenData = WR2021.serialize(WR2021.labeledFault(unseenClass)[0])
+
+        seenData, dataMin, dataMax = N.rangeNormAll(seenData, -1, 1)
+        unseenData = N.rangeNorm(unseenData, dataMin, dataMax, -1, 1)
+
+        seenData = [MW.noOverLap(nData, 100) for nData in seenData]
+        unseenData = MW.noOverLap(unseenData, 100)
+        # seenData = [D.nOrderDiff(w, 4) for w in seenData]
+        # unseenData = D.nOrderDiff(unseenData, 4)
+
+        seenDataset = Dataset.SDHandler(seenData)
+        trainDataset, testDataset = Dataset.split(seenDataset, 0.7, seed=19260817)
+        unseenDataset = Dataset.SDHandler([unseenData])
+        _, unseenDataset = Dataset.split(unseenDataset, 0.7, seed=19260817)
 
         # OR
-        path = '../../../_0_rawdata/WR2021_4090dataset_backup/{}/'.format(unseenClass)
-        trainDataset = Dataset.load(path + 'dataset_train.pkl')
-        testDataset = Dataset.load(path + 'dataset_test.pkl')
-        unseenDataset = Dataset.load(path + 'dataset_unseen.pkl')
-        _, unseenDataset = Dataset.split(unseenDataset, 0.7, seed=19260817)
+        # path = '../../../_0_rawdata/WR2021_4090dataset_backup/{}/'.format(unseenClass)
+        # trainDataset = Dataset.load(path + 'dataset_train.pkl')
+        # testDataset = Dataset.load(path + 'dataset_test.pkl')
+        # unseenDataset = Dataset.load(path + 'dataset_unseen.pkl')
+        # _, unseenDataset = Dataset.split(unseenDataset, 0.7, seed=19260817)
 
         print(trainDataset.count())
         print(testDataset.count())
         print(unseenDataset.count())
 
+        # step 1
+        # for _ in range(10):
+        #     print(_)
+        #     FEModel = trainFEModel(trainDataset, testDataset, trainEpoch=300, printInfo=False, saveModel=True)
+        # or
         matrix = G.degreeNorm(WR2021.getAdjMatrix())
         path = './result/model/STGCNeXt_V3.6/{}'.format(unseenClass)
+        # path = '../ensemble/result/model/CWCNN/{}'.format(unseenClass)
         for file in sorted(os.listdir(path)):
             # print('file: {}'.format(file))
             fullPath = os.path.join(path, file)
             # FEModel = STDGCN.STDGCN(18, 5, 8, matrix).cuda()
             FEModel = STGCNeXt.STGCNeXt(18, 1, 8, matrix).cuda()
+            # FEModel = DBL.CWCNN().cuda()
             FEModel.load_state_dict(torch.load(fullPath, map_location='cuda:0'))
 
             # calcFEAcc(FEModel, testDataset)
@@ -333,11 +425,10 @@ if __name__ == '__main__':
             unseenDatasetF = getFeatureDataset(FEModel, unseenDataset)
 
             advTrain(trainDatasetF, testDatasetF, unseenDatasetF, trainEpoch=1000)
-            # OR
-            # disPath = './result/model/stgcnext_gan_v2.1/{}/{}/'.format(unseenClass, file)
+            # disPath = './result/model/cwcnn_gan/{}/{}/'.format(unseenClass, file)
             # fullDisPath = ''
             # for disFile in os.listdir(disPath):
-            #     if disFile.startswith('dis400_'):
+            #     if disFile.startswith('dis600_'):
             #         fullDisPath = os.path.join(disPath, disFile)
             # assert fullDisPath != ''
             # DisModel = Models.Discriminator().cuda()
