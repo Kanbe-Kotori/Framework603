@@ -64,7 +64,7 @@ def plotMatrixPoint2D(Mat, labels, saveArray=True, fileName=None, title=None):
             legendLabel = 'no fault'
         else:
             legendLabel = 'fault ' + str(intLabel)
-        plt.scatter(labeledX[intLabel], labeledY[intLabel], c=map_color[intLabel], marker='+', label=legendLabel)
+        plt.scatter(labeledX[intLabel], labeledY[intLabel], c=map_color[intLabel], marker='+', label=legendLabel, linewidth=3, s=120)
 
     if title is not None:
         plt.title(title)
@@ -120,3 +120,14 @@ def plotMatrixPoint3D(Mat, labels):
 def executeFromNpz(path: str):
     arrayData = numpy.load(path)
     plotMatrixPoint2D(arrayData['mat'], arrayData['labels'], False)
+
+
+if __name__ == '__main__':
+    path = './input'
+    all_files = os.listdir(path)
+    npz_files = [f for f in all_files if f.endswith('.npz')]
+
+    for npz_file in npz_files:
+        file_path = os.path.join(path, npz_file)
+        arrayData = numpy.load(file_path)
+        plotMatrixPoint2D(arrayData['mat'], arrayData['labels'], False, fileName=npz_file[0])
