@@ -110,3 +110,48 @@ def multiSensor(multiData: Union[RawSensorData, ndarray], filePath: str, fileNam
     fullName = os.path.join(filePath, fileName)
     plt.savefig(fullName)
     plt.close()
+
+
+def multiSensor3D(multiData: Union[RawSensorData, ndarray], filePath: str, fileName: str, colorList: List = None,
+                sensorNames=None, tickDivisor: float = 1):
+    if isinstance(multiData, RawSensorData):
+        assert multiData.multiChannel()
+        multiData = multiData.data
+    assert multiData.ndim == 2
+    numChannel = multiData.shape[0]
+    assert numChannel > 1
+
+    plt.rcParams['font.sans-serif'] = ['Times New Roman']
+
+    fig = plt.figure(figsize=(10, 6))
+    ax = fig.add_axes([0, 0, 1, 1], projection='3d')
+    ax.tick_params(axis='both', which='major', labelsize=20, width=2, pad=10)
+
+    x = numpy.arange(multiData.shape[1]) / tickDivisor
+    for i in range(numChannel)[::-1]:
+        ax.plot(x, multiData[i], zs=i, zdir='y', color=colorList[i], label=sensorNames[i])
+
+    ax.set_xlabel('Time', fontsize=20, labelpad=20)
+    ax.set_ylabel('Channel', fontsize=20, labelpad=10)
+    ax.set_zlabel('Value', fontsize=20, labelpad=20)
+
+    ax.set_yticks([0, 1, 2])
+    ax.set_yticklabels([])
+    ax.set_zlim(-1, 1)
+    ax.set_zticks(numpy.arange(-1, 1.1, 0.5))
+    # ax.legend(fontsize=20)
+    handles, labels = ax.get_legend_handles_labels()
+    handles = handles[::-1]
+    labels = labels[::-1]
+    ax.legend(handles, labels, fontsize=20, loc='upper right')
+
+    ax.set_box_aspect([4.5, 3, 1.5])
+
+    # The first value adjusts up and down, and the second adjusts left and right
+    ax.view_init(elev=25, azim=-115)
+
+    if not os.path.isdir(filePath):
+        os.makedirs(filePath)
+    fullName = os.path.join(filePath, fileName)
+    plt.savefig(fullName)
+    plt.close()
