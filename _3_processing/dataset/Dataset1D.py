@@ -10,7 +10,7 @@ from typing import List, Tuple, Union
 
 class Dataset1D(data.Dataset):
     def __init__(self):
-        self.listData: list[tuple[torch.Tensor, int]] = []
+        self.listData: List[Tuple[torch.Tensor, int]] = []
         self.shuffled: bool = False
 
     def __len__(self):
