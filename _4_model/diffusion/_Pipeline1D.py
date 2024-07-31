@@ -108,14 +108,15 @@ if __name__ == '__main__':
         if not os.path.exists(sampleDir):
             os.makedirs(sampleDir)
 
-        # train(dataloader, modelDir)
+        train(dataloader, modelDir)
 
         samplePath = os.path.join(sampleDir, 'samples.npy')
-        # modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
-        # genSample = sample(modelPath, 400)
-        # numpy.save(samplePath, samples)
+        modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
+        genSample = sample(modelPath, 400)
+        numpy.save(samplePath, genSample)
         # OR
-        genSample = numpy.load(samplePath)
+        # genSample = numpy.load(samplePath)
+
         genSamples.append(genSample)
         realSampleData = numpy.stack(realSample[0].data)
         realSamples.append(realSampleData)
@@ -125,5 +126,6 @@ if __name__ == '__main__':
     realDataset = Dataset.NdarrayHandler(realSamples)
     genDataset = Dataset.NdarrayHandler(genSamples)
 
-    GANTrainTest.trainAndTest(realDataset, genDataset, DBL.CWCNN(), 300)
-    GANTrainTest.trainAndTest(genDataset, realDataset, DBL.CWCNN(), 300)
+    ganTrain = GANTrainTest.trainAndTest(genDataset, realDataset, DBL.CWCNN(), 300)
+    ganTest = GANTrainTest.trainAndTest(realDataset, genDataset, DBL.CWCNN(), 300)
+    print('gan train: {:.2f}, gan test: {:.2f}'.format(100*ganTrain, 100*ganTest))
