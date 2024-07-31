@@ -1,5 +1,4 @@
 import os
-
 import numpy
 import torch
 import torch.utils.data.dataset as dataset
@@ -9,7 +8,6 @@ import _2_preprocessing.MovingWindow as M
 import _3_processing.dataset.Dataset1D as Dataset1D
 import _4_model.classifier.Classifier1D as Classifier
 import _4_model.classifier.ResNet1D as ResNet
-
 
 GPU: bool = torch.cuda.is_available()
 

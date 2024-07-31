@@ -14,7 +14,7 @@ import _2_preprocessing.MovingWindow as MW
 import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 import _4_model.classifier.ResNet1D as ResNet
-import _4_model.osr.ensemble.DBL as DBL
+import _4_model.classifier.multichannel.DBL as DBL
 
 GPU: bool = torch.cuda.is_available()
 

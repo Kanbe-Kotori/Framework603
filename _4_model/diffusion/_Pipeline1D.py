@@ -10,6 +10,8 @@ import _2_preprocessing.Normalization as N
 import _2_preprocessing.MovingWindow as MW
 import _3_processing.dataset.Dataset1D as Dataset
 from _4_model.diffusion import Unet1D, Utils
+import _4_model.classifier.multichannel.DBL as DBL
+import _6_network_analysis.GAN_train_test as GANTrainTest
 import _7_visualization.WaveformVisualization as Wave
 
 GPU: bool = torch.cuda.is_available()
@@ -89,11 +91,14 @@ def sample(_modelPath, sampleNum):
 
 
 if __name__ == '__main__':
+    realSamples = [] * 5
+    genSamples = [] * 5
+
     for faultType in range(1, 6):
         fullData = [WR2021.serialize(data) for data in WR2021.labeledFault(faultType)]
         normalizedData, _, _ = N.rangeNormAll(fullData, -1, 1)
-        samples = [MW.noOverLap(nData, 128) for nData in normalizedData]
-        dataset = Dataset.SDHandler(samples)
+        realSample = [MW.noOverLap(nData, 128) for nData in normalizedData]
+        dataset = Dataset.SDHandler(realSample)
         dataloader = dataset.getLoader(10)
 
         modelDir = "./results/model/{}".format(faultType)
@@ -104,6 +109,21 @@ if __name__ == '__main__':
             os.makedirs(sampleDir)
 
         # train(dataloader, modelDir)
-        modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
-        samples = sample(modelPath, 400)
-        numpy.save(os.path.join(sampleDir, 'samples.npy'), samples)
+
+        samplePath = os.path.join(sampleDir, 'samples.npy')
+        # modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
+        # genSample = sample(modelPath, 400)
+        # numpy.save(samplePath, samples)
+        # OR
+        genSample = numpy.load(samplePath)
+        genSamples.append(genSample)
+        realSampleData = numpy.stack(realSample[0].data)
+        realSamples.append(realSampleData)
+
+    realSamples = [(r, i) for i, r in enumerate(realSamples)]
+    genSamples = [(g, i) for i, g in enumerate(genSamples)]
+    realDataset = Dataset.NdarrayHandler(realSamples)
+    genDataset = Dataset.NdarrayHandler(genSamples)
+
+    GANTrainTest.trainAndTest(realDataset, genDataset, DBL.CWCNN(), 300)
+    GANTrainTest.trainAndTest(genDataset, realDataset, DBL.CWCNN(), 300)

@@ -13,9 +13,9 @@ import _2_preprocessing.MovingWindow as MW
 import _2_preprocessing.Difference as D
 import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
-import _4_model.classifier.STDGCN as STDGCN
-import _4_model.classifier.STGCNeXt as STGCNeXt
-import _4_model.osr.ensemble.DBL as DBL
+import _4_model.classifier.multichannel.STDGCN as STDGCN
+import _4_model.classifier.multichannel.DBL as DBL
+import _4_model.classifier.multichannel.STGCNeXt as STGCNeXt
 import _4_model.osr.MMOGAN.Models as Models
 import _6_network_analysis.TSNE as TSNE
 import _6_network_analysis.DecisionBoundary as DB

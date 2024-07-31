@@ -46,9 +46,9 @@ def trainAndTest(trainDataset, testDataset, clsModel: nn.Module, trainEpoch):
 
 
 def execute(realDataset, genDataset):
-    clsModel = Classifier.WDCNN512()
     print('gan-train')
-    print(trainAndTest(genDataset, realDataset, clsModel, 200))
+    print(trainAndTest(genDataset, realDataset, Classifier.WDCNN512(), 200))
+
     print('gan-test')
-    print(trainAndTest(realDataset, genDataset, clsModel, 200))
+    print(trainAndTest(realDataset, genDataset, Classifier.WDCNN512(), 200))
 
