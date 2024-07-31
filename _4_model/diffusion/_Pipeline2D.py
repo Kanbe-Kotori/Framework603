@@ -18,7 +18,7 @@ epochs = 4000
 
 def train(_dataloader, _modelDir, startFromMid=None):
     startTime = datetime.datetime.now()
-    logFile = open('log_{}.txt'.format(startTime.strftime('%Y-%m-%d_%H-%M-%S.%f')), mode='a+')
+    logFile = open('./logs/{}.txt'.format(startTime.strftime('%Y-%m-%d_%H-%M-%S.%f')), mode='a+')
     logFile.write(str(startTime) + '\n')
 
     unetModel = Unet2D.UNet(diffusionSteps, 128, [1, 2, 3, 4], [2], 2, 0.15).to(device)

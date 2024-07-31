@@ -21,15 +21,17 @@ epochs = 4000
 
 def train(_dataloader, _modelDir, startFromMid=None):
     startTime = datetime.datetime.now()
-    logFile = open('log_{}.txt'.format(startTime.strftime('%Y-%m-%d_%H-%M-%S')), mode='a+')
-    logFile.write(str(startTime) + '\n')
+    logFile = open('./logs/{}.txt'.format(startTime.strftime('%Y-%m-%d_%H-%M-%S')), mode='a+')
+    logFile.write('start time:' + str(startTime) + '\n')
 
-    unetModel = Unet1D.UNet(diffusionSteps, 18).to(device)
+    # unetModel = Unet1D.UNet(diffusionSteps, 18).to(device)
+    unetModel = Unet1D.AttnUNet(diffusionSteps, 128, [1, 2, 3, 4], [2], 2, 0.15).to(device)
     if startFromMid is not None:
         _modelPath = os.path.join(_modelDir, startFromMid)
         unetModel.load_state_dict(torch.load(_modelPath, map_location=device))
 
     optimizer = torch.optim.AdamW(unetModel.parameters(), lr=1e-4, weight_decay=1e-4)
+    cosineScheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, epochs, 0, -1)
     trainer = Utils.GaussianDiffusionTrainer(
         unetModel, diffusionBeta1, diffusionBetaT, diffusionSteps).to(device)
 
@@ -49,6 +51,8 @@ def train(_dataloader, _modelDir, startFromMid=None):
                     "img shape: ": x_0.shape,
                     "LR": optimizer.state_dict()['param_groups'][0]["lr"]
                 })
+                logFile.write('epoch {}: loss={}, lr={}'.format(epoch, loss.item(), optimizer.state_dict()['param_groups'][0]["lr"]) + '\n')
+        cosineScheduler.step()
         if epoch % 100 == 0:
             with torch.no_grad():
                 unetModel.eval()
@@ -67,13 +71,14 @@ def train(_dataloader, _modelDir, startFromMid=None):
             torch.save(unetModel.state_dict(), fileName)
 
     endTime = datetime.datetime.now()
-    logFile.write(str(endTime) + '\n')
-    logFile.write(str(endTime - startTime) + '\n')
+    logFile.write('end time:' + str(endTime) + '\n')
+    logFile.write('total time:' + str(endTime - startTime) + '\n')
 
 
 def sample(_modelPath, _sampleDir, sampleStartIndex=0):
     with torch.no_grad():
-        model = Unet1D.UNet(diffusionSteps, 18).to(device)
+        # model = Unet1D.UNet(diffusionSteps, 18).to(device)
+        model = Unet1D.AttnUNet(diffusionSteps, 128, [1, 2, 3, 4], [2], 2, 0.15).to(device)
         ckpt = torch.load(_modelPath, map_location=device)
         model.load_state_dict(ckpt)
         print("model load weight done.")
@@ -93,7 +98,7 @@ def sample(_modelPath, _sampleDir, sampleStartIndex=0):
 
 
 if __name__ == '__main__':
-    for faultType in range(1, 2):
+    for faultType in range(1, 6):
         fullData = [WR2021.serialize(data) for data in WR2021.labeledFault(faultType)]
         normalizedData, _, _ = N.rangeNormAll(fullData, -1, 1)
         samples = [MW.noOverLap(nData, 128) for nData in normalizedData]
