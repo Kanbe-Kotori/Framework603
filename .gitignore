@@ -162,3 +162,5 @@ test.py
 *.pkl
 *.npy
 *.npz
+*.pt
+*.txt

@@ -151,13 +151,35 @@ def getAdjMatrix(unusedSensor: Union[str, List[str], None] = None) -> ndarray:
 
 if __name__ == '__main__':
     # Read all data
-    datas = readAll()
-    for data in datas:
-        data.printInfo()
-        # Delete 4 sensors that have a negative impact on diagnosis
-        raw = serialize(data, ['E1', 'E2', 'E3', 'E4'])
-        # Print rest number of sensors
-        print(raw.numChannel)
+    # datas = readAll()
+    # for data in datas:
+    #     data.printInfo()
+    #     # Delete 4 sensors that have a negative impact on diagnosis
+    #     raw = serialize(data, ['E1', 'E2', 'E3', 'E4'])
+    #     # Print rest number of sensors
+    #     print(raw.numChannel)
 
     # Print adjacency matrix
-    print(getAdjMatrix())
+    # print(getAdjMatrix())
+
+    # Render wave imgs
+    import _7_visualization.WaveformVisualization as W
+    data = serialize(labeledFault(0)[0])
+    # data = N.rangeNormAuto(data, rangeMin=-1, rangeMax=1)
+
+    sensorGroups = [[0, 8, 4], [1, 9, 5], [2, 10, 6], [3, 11, 7], [12, 13, 14], [15, 16, 17]]
+    for pos in numpy.arange(2000, 22000, 2000):
+        for sensers in sensorGroups:
+            slicedData = data.data[sensers, pos:pos+501]
+            minVal = numpy.min(slicedData, 1, keepdims=True)
+            maxVal = numpy.max(slicedData, 1, keepdims=True)
+            slicedData = 2 * (slicedData - minVal) / (maxVal - minVal) - 1
+
+            color = ['orange', 'green', 'violet'] if sensers[0] < 12 else ['red', 'gold', 'blue']
+            legend = ['Velocity', 'Motor torque', 'Encoder pulse']
+            if sensers[0] == 12:
+                legend = ['Acceleration X', 'Acceleration Y', 'Acceleration Z']
+            if sensers[0] == 15:
+                legend = ['Angular velocity X', 'Angular velocity Y', 'Angular velocity Z']
+
+            W.multiSensor3D(slicedData, './vis/{}'.format(pos), str(sensers), colorList=color, sensorNames=legend)

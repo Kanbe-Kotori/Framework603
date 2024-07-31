@@ -1,7 +1,8 @@
 import os
 import datetime
+
+import numpy
 import torch
-import torchvision
 from tqdm import tqdm
 
 import _1_dataloading.WR2021DataManager as WR2021
@@ -64,10 +65,7 @@ def train(_dataloader, _modelDir, startFromMid=None):
                     Wave.multiSensor(img, "./results/sample/{}".format(faultType), "{}_{}".format(epoch, i))
 
         if epoch % 1000 == 0:
-            savePath = os.path.join(_modelDir, str(faultType))
-            if not os.path.exists(savePath):
-                os.makedirs(savePath)
-            fileName = os.path.join(savePath, 'ckpt_{}_.pt'.format(epoch))
+            fileName = os.path.join(_modelDir, 'ckpt_{}_.pt'.format(epoch))
             torch.save(unetModel.state_dict(), fileName)
 
     endTime = datetime.datetime.now()
@@ -75,7 +73,7 @@ def train(_dataloader, _modelDir, startFromMid=None):
     logFile.write('total time:' + str(endTime - startTime) + '\n')
 
 
-def sample(_modelPath, _sampleDir, sampleStartIndex=0):
+def sample(_modelPath, sampleNum):
     with torch.no_grad():
         # model = Unet1D.UNet(diffusionSteps, 18).to(device)
         model = Unet1D.AttnUNet(diffusionSteps, 128, [1, 2, 3, 4], [2], 2, 0.15).to(device)
@@ -84,17 +82,10 @@ def sample(_modelPath, _sampleDir, sampleStartIndex=0):
         print("model load weight done.")
         model.eval()
 
-        sampler = Utils.GaussianDiffusionSampler(
-            model, diffusionBeta1, diffusionBetaT, diffusionSteps).to(device)
-        noisyImage = torch.randn(
-            size=[180, 1, 64, 64], device=device)
-        saveNoisy = torch.clamp(noisyImage * 0.5 + 0.5, 0, 1)
-        torchvision.utils.save_image(saveNoisy, os.path.join('./results/', 'noise.png'), nrow=8)
-        sampledImgs = sampler(noisyImage)
-        sampledImgs = sampledImgs * 0.5 + 0.5
-        for i, img in enumerate(sampledImgs):
-            fileName = os.path.join(_sampleDir, '{}.png'.format(i + sampleStartIndex))
-            torchvision.utils.save_image(img, fileName, nrow=8)
+        sampler = Utils.GaussianDiffusionSampler(model, diffusionBeta1, diffusionBetaT, diffusionSteps).to(device)
+        noise = torch.randn([sampleNum, 18, 128]).to(device)
+        sampledResults = sampler(noise)
+        return sampledResults.cpu().numpy()
 
 
 if __name__ == '__main__':
@@ -107,8 +98,12 @@ if __name__ == '__main__':
 
         modelDir = "./results/model/{}".format(faultType)
         sampleDir = "./results/sample/{}".format(faultType)
-        train(dataloader, modelDir)
+        if not os.path.exists(modelDir):
+            os.makedirs(modelDir)
+        if not os.path.exists(sampleDir):
+            os.makedirs(sampleDir)
 
-        # modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
-        # for j in [0, 180]:
-        #     sample(modelPath, sampleDir, j)
+        # train(dataloader, modelDir)
+        modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
+        samples = sample(modelPath, 400)
+        numpy.save(os.path.join(sampleDir, 'samples.npy'), samples)
