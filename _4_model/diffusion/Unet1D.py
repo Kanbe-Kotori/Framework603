@@ -2,7 +2,7 @@ import math
 import torch
 import torch.nn as nn
 
-UnetFeatures = [32, 64, 128, 256]
+UnetFeatures = [128, 256, 384, 512]
 tembDim = 128
 
 
@@ -73,12 +73,10 @@ class Down(nn.Module):
 
 
 class Up(nn.Module):
-    def __init__(self, inChannel, outChannel=None, conv=False):
+    def __init__(self, inChannel, outChannel, conv=False):
         super(Up, self).__init__()
-        if outChannel is None:
-            outChannel = inChannel // 2
         if conv:
-            self.main = nn.ConvTranspose1d(inChannel, inChannel // 2, 3, 2, 1)
+            self.main = nn.ConvTranspose1d(inChannel, outChannel, 3, 2, 1)
         else:
             self.main = nn.Sequential(
                 nn.Upsample(scale_factor=2),
@@ -97,19 +95,23 @@ class UNet(nn.Module):
         self.tembLayer = TimeEmbedding(T, features[0], tembDim)
 
         currentChannel = inChannel
+        channels = []
         # Encoder
         for feature in features:
             self.encoder.append(ConvBlock(currentChannel, feature))
             self.encoder.append(Down(currentChannel, False))
             currentChannel = feature
+            channels.append(currentChannel)
 
         # Bottleneck
-        self.bottleneck = ConvBlock(features[-1], features[-1] * 2)
+        self.bottleneck = ConvBlock(features[-1], features[-1])
+        currentChannel = features[-1]
 
         # Decoder
         for feature in reversed(features):
-            self.decoder.append(Up(feature * 2, False))
-            self.decoder.append(ConvBlock(feature * 2, feature))
+            self.decoder.append(Up(currentChannel, feature, False))
+            self.decoder.append(ConvBlock(feature + channels.pop(), feature))
+            currentChannel = feature
 
         # output
         self.output = nn.Sequential(

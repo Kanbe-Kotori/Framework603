@@ -1,5 +1,6 @@
 import os
 import datetime
+import copy
 
 import numpy
 import torch
@@ -8,6 +9,7 @@ from tqdm import tqdm
 import _1_dataloading.WR2021DataManager as WR2021
 import _2_preprocessing.Normalization as N
 import _2_preprocessing.MovingWindow as MW
+import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 from _4_model.diffusion import Unet1D, Utils
 import _4_model.classifier.multichannel.DBL as DBL
@@ -27,8 +29,8 @@ def train(_dataloader, _modelDir, startFromMid=None):
     logFile = open('./logs/{}.txt'.format(startTime.strftime('%Y-%m-%d_%H-%M-%S')), mode='a+')
     logFile.write('start time:' + str(startTime) + '\n')
 
-    # unetModel = Unet1D.UNet(diffusionSteps, 18).to(device)
-    unetModel = Unet1D.AttnUNet(diffusionSteps, 128, [1, 2, 3, 4], [2], 2, 0.15).to(device)
+    unetModel = Unet1D.UNet(diffusionSteps, 18).to(device)
+    # unetModel = Unet1D.AttnUNet(diffusionSteps, 128, [1, 2, 3, 4], [2], 2, 0.15).to(device)
     if startFromMid is not None:
         _modelPath = os.path.join(_modelDir, startFromMid)
         unetModel.load_state_dict(torch.load(_modelPath, map_location=device))
@@ -77,8 +79,8 @@ def train(_dataloader, _modelDir, startFromMid=None):
 
 def sample(_modelPath, sampleNum):
     with torch.no_grad():
-        # model = Unet1D.UNet(diffusionSteps, 18).to(device)
-        model = Unet1D.AttnUNet(diffusionSteps, 128, [1, 2, 3, 4], [2], 2, 0.15).to(device)
+        model = Unet1D.UNet(diffusionSteps, 18).to(device)
+        # model = Unet1D.AttnUNet(diffusionSteps, 128, [1, 2, 3, 4], [2], 2, 0.15).to(device)
         ckpt = torch.load(_modelPath, map_location=device)
         model.load_state_dict(ckpt)
         print("model load weight done.")
@@ -91,14 +93,42 @@ def sample(_modelPath, sampleNum):
 
 
 if __name__ == '__main__':
-    realSamples = [] * 5
-    genSamples = [] * 5
+    genSamples = []
+
+    baselineData = [WR2021.serialize(data) for data in WR2021.labeledFault(0)]
+    baselineTrain = copy.deepcopy(baselineData[0])
+    baselineTrain.data = baselineTrain.data[:, :300 * 128]
+    baselineTest = copy.deepcopy(baselineData[0])
+    baselineTest.data = baselineTest.data[:, 300 * 128:450 * 128]
+
+    trainData = [baselineTrain]
+    evalData = []
+    testData = [baselineTest]
 
     for faultType in range(1, 6):
-        fullData = [WR2021.serialize(data) for data in WR2021.labeledFault(faultType)]
-        normalizedData, _, _ = N.rangeNormAll(fullData, -1, 1)
-        realSample = [MW.noOverLap(nData, 128) for nData in normalizedData]
-        dataset = Dataset.SDHandler(realSample)
+        singleFaultData = [WR2021.serialize(data) for data in WR2021.labeledFault(faultType)]
+        faultTrain = copy.deepcopy(singleFaultData[0])
+        faultTrain.data = faultTrain.data[:, :30 * 128]
+        trainData.append(faultTrain)
+
+        faultEval = copy.deepcopy(singleFaultData[0])
+        faultEval.data = faultEval.data[:, 30 * 128:300 * 128]
+        evalData.append(faultEval)
+
+        faultTest = copy.deepcopy(singleFaultData[0])
+        faultTest.data = faultTest.data[:, 300 * 128:450 * 128]
+        testData.append(faultTest)
+
+    trainData, dataMin, dataMax = N.rangeNormAll(trainData, -1, 1)
+    evalData = [N.rangeNorm(e, dataMin, dataMax, -1, 1) for e in evalData]
+    testData = [N.rangeNorm(t, dataMin, dataMax, -1, 1) for t in testData]
+
+    evalData = [MW.noOverLap(e, 128) for e in evalData]
+    testData = [MW.noOverLap(t, 128) for t in testData]
+
+    for faultType in range(1, 6):
+        singleFaultSample = MW.noOverLap(trainData[faultType], 128)
+        dataset = Dataset.SDHandler([singleFaultSample])
         dataloader = dataset.getLoader(10)
 
         modelDir = "./results/model/{}".format(faultType)
@@ -108,24 +138,24 @@ if __name__ == '__main__':
         if not os.path.exists(sampleDir):
             os.makedirs(sampleDir)
 
-        train(dataloader, modelDir)
+        # train(dataloader, modelDir)
 
         samplePath = os.path.join(sampleDir, 'samples.npy')
         modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
-        genSample = sample(modelPath, 400)
-        numpy.save(samplePath, genSample)
+        # genSample = sample(modelPath, 270)
+        # numpy.save(samplePath, genSample)
         # OR
-        # genSample = numpy.load(samplePath)
+        genSample = numpy.load(samplePath)
 
         genSamples.append(genSample)
-        realSampleData = numpy.stack(realSample[0].data)
-        realSamples.append(realSampleData)
 
-    realSamples = [(r, i) for i, r in enumerate(realSamples)]
-    genSamples = [(g, i) for i, g in enumerate(genSamples)]
-    realDataset = Dataset.NdarrayHandler(realSamples)
+    genSamples = [(g, i+1) for i, g in enumerate(genSamples)]
     genDataset = Dataset.NdarrayHandler(genSamples)
+    realDataset = Dataset.SDHandler(evalData)
+    print(genDataset.count())
+    print(realDataset.count())
 
+    matrix = G.degreeNorm(WR2021.getAdjMatrix())
     ganTrain = GANTrainTest.trainAndTest(genDataset, realDataset, DBL.CWCNN(), 300)
     ganTest = GANTrainTest.trainAndTest(realDataset, genDataset, DBL.CWCNN(), 300)
     print('gan train: {:.2f}, gan test: {:.2f}'.format(100*ganTrain, 100*ganTest))
