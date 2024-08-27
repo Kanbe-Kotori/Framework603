@@ -50,7 +50,7 @@ akun_6_4b1r = ['#104680', '#317CB7', '#6DADD1', '#B6D7E8', '#B72230']
 akun_6_5b1r = ['#104680', '#317CB7', '#6DADD1', '#B6D7E8', '#F6B293', '#B72230']
 akun_6_4b3r = ['#104680', '#317CB7', '#6DADD1', '#B6D7E8', '#FBE3D5', '#F6B093', '#B72230']
 akun_6_4b4r = ['#104680', '#317CB7', '#6DADD1', '#B6D7E8',
-               '#F6B293', '#FBE3D5', '#F6B093', '#B72230']
+               '#F6B293', '#FBE3D5', '#DC6C57', '#B72230']
 
 # Gradient of blue -> yellow -> red
 # https://zhuanlan.zhihu.com/p/599589346
