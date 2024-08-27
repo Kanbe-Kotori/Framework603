@@ -2,6 +2,9 @@ import math
 import numpy
 import torch
 import torch.nn as nn
+from torch_geometric.nn import GCNConv, GATConv, GATv2Conv, BatchNorm
+
+import _2_preprocessing.GraphUtils as G
 
 tembDim = 32
 GSUnetFeatures = [32, 64, 96, 128]
@@ -45,29 +48,24 @@ class TimeBlock(nn.Module):
         self.conv2 = nn.Conv2d(inChannel, outChannel, (1, kernel_size), padding=(0, padding))
 
     def forward(self, x):
-        """
-        :param x: [BatchSize, Node, Length, Channel(Diff)]
-        :return: [BatchSize, Node, Length, Channel]
-        """
         x = x.permute(0, 3, 1, 2)  # [B, C, N, L]
         out = torch.mul((self.conv1(x)), torch.sigmoid(self.conv2(x)))
         return out.permute(0, 2, 3, 1)  # [B, N, L, C]
 
 
 class STGCNBlock(nn.Module):
-    """
-    TBlock + SBlock + TBlock
-    """
     def __init__(self, inChannel, sChannel, outChannel, numNode=18):
         super(STGCNBlock, self).__init__()
         self.tembProj = nn.Sequential(
             Swish(),
-            nn.Linear(tembDim, sChannel),
+            # nn.Linear(tembDim, sChannel),
+            nn.Linear(tembDim, sChannel*numNode),
         )
-        self.tBlock1 = TimeBlock(inChannel=inChannel, outChannel=outChannel)
-        self.sBlockTheta = nn.Parameter(torch.FloatTensor(outChannel, sChannel))
-        self.tBlock2 = TimeBlock(inChannel=sChannel, outChannel=outChannel)
+        self.tBlock1 = TimeBlock(inChannel=inChannel, outChannel=sChannel)
+        self.tBlock2 = TimeBlock(inChannel=sChannel, outChannel=sChannel)
         self.BN = nn.BatchNorm2d(numNode)
+
+        self.sBlockTheta = nn.Parameter(torch.FloatTensor(sChannel, outChannel))
         self.residual = nn.Identity()
         if inChannel != outChannel:
             self.residual = nn.Sequential(
@@ -80,14 +78,18 @@ class STGCNBlock(nn.Module):
 
     def forward(self, x, matrix, temb):
         res = self.residual(x.permute(0, 3, 1, 2))
-        temb = self.tembProj(temb)[:, None, None, :]
+        # temb = self.tembProj(temb)[:, None, None, :]
+        temb = self.tembProj(temb).reshape([temb.shape[0], 18, -1])
+        temb = temb[:, :, None, :]
 
         t1 = self.tBlock1(x)
         t1 += temb
-        lfs = torch.einsum("ij,jklm->kilm", [matrix, t1.permute(1, 0, 2, 3)])
+        t2 = self.tBlock2(t1)
+        t2 = self.BN(t2)
+
+        lfs = torch.einsum("ij,jklm->kilm", [matrix, t2.permute(1, 0, 2, 3)])
         s = nn.functional.relu(torch.matmul(lfs, self.sBlockTheta))
-        t2 = self.tBlock2(s) + res.permute(0, 2, 3, 1)
-        return self.BN(t2)
+        return s + res.permute(0, 2, 3, 1)
 
 
 class Down(nn.Module):
@@ -148,6 +150,191 @@ class GSUNet(nn.Module):
         for feature in reversed(features):
             self.decoder.append(Up(currentChannel, feature, False))
             self.decoder.append(STGCNBlock(feature + channels.pop(), feature, feature))
+            currentChannel = feature
+
+        # output
+        self.output = nn.Sequential(
+            TimeBlock(features[0], 1, kernel_size=1)
+        )
+
+    def forward(self, x, t):
+        x = x.unsqueeze(3)
+
+        temb = self.tembLayer(t)
+        skipConnections = []
+
+        # Encoder
+        for ind in range(0, len(self.encoder), 2):
+            x = self.encoder[ind](x, self.matrix, temb)
+            skipConnections.append(x)
+            x = self.encoder[ind+1](x, temb)
+
+        # Bottleneck
+        x = self.bottleneck(x, self.matrix, temb)
+        skipConnections = skipConnections[::-1]
+
+        # Decoder
+        for ind in range(0, len(self.decoder), 2):
+            x = self.decoder[ind](x, temb)
+            skip = skipConnections[ind//2]
+            concat = torch.cat((skip, x), dim=3)
+            x = self.decoder[ind+1](concat, self.matrix, temb)
+
+        x = self.output(x)
+        return x.squeeze()
+
+
+class STGATBlock(nn.Module):
+    def __init__(self, inChannel, sChannel, outChannel, numNode=18):
+        super(STGATBlock, self).__init__()
+        self.tembProj = nn.Sequential(
+            Swish(),
+            # nn.Linear(tembDim, sChannel),
+            nn.Linear(tembDim, sChannel*numNode),
+        )
+        self.tBlock1 = TimeBlock(inChannel=inChannel, outChannel=sChannel)
+        self.tBlock2 = TimeBlock(inChannel=sChannel, outChannel=sChannel)
+        self.BN = nn.BatchNorm2d(numNode)
+
+        # self.sBlock = GATConv(sChannel, outChannel//4, 4)
+        self.sBlock = GATv2Conv(sChannel, outChannel//4, 4, edge_dim=1)
+
+        self.residual = nn.Identity()
+        if inChannel != outChannel:
+            self.residual = nn.Sequential(
+                nn.Conv2d(inChannel, outChannel, 1, 1, 0),
+                nn.BatchNorm2d(outChannel),
+            )
+
+    def forward(self, x, matrix, temb):
+        res = self.residual(x.permute(0, 3, 1, 2))
+        # temb = self.tembProj(temb)[:, None, None, :]
+        temb = self.tembProj(temb).reshape([temb.shape[0], 18, -1])
+        temb = temb[:, :, None, :]
+
+        t1 = self.tBlock1(x)
+        t1 += temb
+        t2 = self.tBlock2(t1)
+        t2 = self.BN(t2)
+
+        B, N, L, C = t2.shape
+        t2 = t2.reshape([-1, C])
+
+        edge, value = G.tenserToIndex(matrix, True)
+        offsets = torch.arange(B).cuda() * N
+        offsets = offsets.view(-1, 1, 1)
+        edge = edge + offsets
+        edge = edge.view(2, -1)
+        value = value.repeat(B)
+
+        s = self.sBlock(t2, edge, value)
+        s = s.reshape([B, N, L, -1])
+        return s + res.permute(0, 2, 3, 1)
+
+
+class NeXtTimeBlock(nn.Module):
+    def __init__(self, channel, length, kernel_size=7):
+        super(NeXtTimeBlock, self).__init__()
+        padding = (kernel_size - 1) // 2
+
+        self.gamma = nn.Parameter(1e-6 * torch.ones(channel), requires_grad=True)
+        self.dwConv = nn.Conv2d(channel, channel, (1, kernel_size), padding=(0, padding), groups=channel)
+        self.norm = nn.LayerNorm([channel, 18, length])
+        self.pwConv = nn.Sequential(
+            nn.Linear(channel, 4 * channel),
+            nn.GELU(),
+            nn.Linear(4 * channel, channel)
+        )
+
+    def forward(self, x):
+        identity = x
+        x = x.permute(0, 3, 1, 2)  # [B, C, N, L]
+        x = self.dwConv(x)
+        x = self.norm(x)
+        x = x.permute(0, 2, 3, 1)  # [B, N, L, C]
+        x = self.pwConv(x)
+        x = self.gamma * x + identity
+        return x
+
+
+class STGATBlock2(nn.Module):
+    def __init__(self, inChannel, outChannel, length, numNode=18):
+        super(STGATBlock2, self).__init__()
+        self.tembProj = nn.Sequential(
+            Swish(),
+            # nn.Linear(tembDim, sChannel),
+            nn.Linear(tembDim, inChannel*numNode),
+        )
+        self.tBlock1 = NeXtTimeBlock(channel=inChannel, length=length)
+        self.tBlock2 = NeXtTimeBlock(channel=inChannel, length=length)
+        self.BN = nn.BatchNorm2d(numNode)
+
+        # self.sBlock = GATConv(sChannel, outChannel//4, 4)
+        self.sBlock = GATv2Conv(inChannel, outChannel//4, 4, edge_dim=1)
+
+        self.residual = nn.Identity()
+        if inChannel != outChannel:
+            self.residual = nn.Sequential(
+                nn.Conv2d(inChannel, outChannel, 1, 1, 0),
+                nn.BatchNorm2d(outChannel),
+            )
+
+    def forward(self, x, matrix, temb):
+        res = self.residual(x.permute(0, 3, 1, 2))
+        # temb = self.tembProj(temb)[:, None, None, :]
+        temb = self.tembProj(temb).reshape([temb.shape[0], 18, -1])
+        temb = temb[:, :, None, :]
+
+        t1 = self.tBlock1(x)
+        t1 += temb
+        t2 = self.tBlock2(t1)
+        t2 = self.BN(t2)
+
+        B, N, L, C = t2.shape
+        t2 = t2.reshape([-1, C])
+
+        edge, value = G.tenserToIndex(matrix, True)
+        offsets = torch.arange(B).cuda() * N
+        offsets = offsets.view(-1, 1, 1)
+        edge = edge + offsets
+        edge = edge.view(2, -1)
+        value = value.repeat(B)
+
+        s = self.sBlock(t2, edge, value)
+        s = s.reshape([B, N, L, -1])
+        return s + res.permute(0, 2, 3, 1)
+
+
+class GSAttnUNet(nn.Module):
+    def __init__(self, T, matrix, features=GSUnetFeatures):
+        super(GSAttnUNet, self).__init__()
+        self.matrix = torch.tensor(matrix, dtype=torch.float, requires_grad=False).cuda()
+        self.encoder = nn.ModuleList()
+        self.decoder = nn.ModuleList()
+        self.tembLayer = TimeEmbedding(T, features[0], tembDim)
+
+        currentChannel = 1
+        currentLength = 128
+        channels = []
+        # Encoder
+        for feature in features:
+            # self.encoder.append(STGATBlock(currentChannel, feature, feature))
+            self.encoder.append(STGATBlock2(currentChannel, feature, currentLength))
+            self.encoder.append(Down(currentChannel, False))
+            currentLength //= 2
+            currentChannel = feature
+            channels.append(currentChannel)
+
+        # Bottleneck
+        self.bottleneck = STGATBlock(features[-1], features[-1], features[-1])
+        currentChannel = features[-1]
+
+        # Decoder
+        for feature in reversed(features):
+            self.decoder.append(Up(currentChannel, feature, False))
+            currentLength *= 2
+            # self.decoder.append(STGATBlock(feature + channels.pop(), feature, feature))
+            self.decoder.append(STGATBlock2(feature + channels.pop(), feature, currentLength))
             currentChannel = feature
 
         # output

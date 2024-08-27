@@ -90,12 +90,14 @@ def sample(_modelPath, sampleNum):
 
 
 if __name__ == '__main__':
-    trainData, evalData, testData = GenDataset.genWR2021DatasetRand(seed=1)
+    trainData, evalData, testData = GenDataset.genWR2021DatasetRand(trainNum=120, seed=1)
     adjMatrix = G.degreeNorm(WR2021.getAdjMatrix())
 
     genSamples = []
     for singleFaultData in trainData:
         faultType = singleFaultData.label
+        if faultType == 0:
+            continue
         dataset = Dataset.SDHandler([singleFaultData])
         dataloader = dataset.getLoader(10)
 
@@ -106,23 +108,51 @@ if __name__ == '__main__':
         if not os.path.exists(sampleDir):
             os.makedirs(sampleDir)
 
-        train(dataloader, modelDir)
+        # train(dataloader, modelDir)
+        # samplePath = os.path.join(sampleDir, 'samples.npy')
+        # modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
+        # genSample = sample(modelPath, 300)
+        # numpy.save(samplePath, genSample)
 
-        samplePath = os.path.join(sampleDir, 'samples.npy')
-        modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
-        genSample = sample(modelPath, 240)
-        numpy.save(samplePath, genSample)
-        # OR
-        # genSample = numpy.load(samplePath)
+    # GAN train / GAN test
+    # genSamples = []
+    # for faultType in range(1, 6):
+    #     sampleDir = "./results/sample/{}".format(faultType)
+    #     samplePath = os.path.join(sampleDir, 'samples.npy')
+    #     genSample = numpy.load(samplePath)
+    #     genSamples.append((genSample[:180], faultType))
+    # genDataset = Dataset.NdarrayHandler(genSamples)
+    # realDataset = Dataset.SDHandler(evalData)
+    # print(genDataset.count())
+    # print(realDataset.count())
+    # ganTrain = GANTrainTest.trainAndTest(genDataset, realDataset, DBL.CWCNN(), 300)
+    # ganTest = GANTrainTest.trainAndTest(realDataset, genDataset, DBL.CWCNN(), 300)
+    # print('gan train: {:.2f}, gan test: {:.2f}'.format(100 * ganTrain, 100 * ganTest))
 
-        genSamples.append((genSample, faultType))
+    # fill
+    baseDataset = []
+    for d in trainData:
+        if d.label == 0:
+            baseDataset.append((numpy.array(d.data), 0))
+    for d in evalData:
+        baseDataset.append((numpy.array(d.data[:6]), d.label))
+    baseDataset = Dataset.NdarrayHandler(baseDataset)
 
-    genDataset = Dataset.NdarrayHandler(genSamples)
-    realDataset = Dataset.SDHandler(evalData)
-    print(genDataset.count())
-    print(realDataset.count())
+    for fillCount in [6, 14, 24, 54, 94, 144, 294]:
+        genSamples = []
+        for faultType in range(1, 6):
+            sampleDir = "./results/sample/{}".format(faultType)
+            samplePath = os.path.join(sampleDir, 'samples.npy')
+            genSample = numpy.load(samplePath)
+            genSamples.append((genSample[:fillCount], faultType))
+        # for singleFaultData in trainData:
+        #     faultType = singleFaultData.label
+        #     if faultType == 0:
+        #         continue
+        #     genSamples.append((numpy.array(singleFaultData.data[:fillCount]), faultType))
+        genDataset = Dataset.NdarrayHandler(genSamples)
+        fullDataset = Dataset.merge(baseDataset, genDataset)
+        testDataset = Dataset.SDHandler(testData)
 
-    matrix = G.degreeNorm(WR2021.getAdjMatrix())
-    ganTrain = GANTrainTest.trainAndTest(genDataset, realDataset, DBL.CWCNN(), 300)
-    ganTest = GANTrainTest.trainAndTest(realDataset, genDataset, DBL.CWCNN(), 300)
-    print('gan train: {:.2f}, gan test: {:.2f}'.format(100*ganTrain, 100*ganTest))
+        ganTest = GANTrainTest.trainAndTest(fullDataset, testDataset, DBL.CWCNN(), 500)
+        print('fillCount {} result: {:.2f}'.format(fillCount, 100 * ganTest))

@@ -29,8 +29,8 @@ def trainAndTest(trainDataset, testDataset, clsModel: nn.Module, trainEpoch):
             (_, outputType) = torch.max(modelOutputs.data, 1)
             correctCount += torch.eq(outputType, label).sum().item()
             lossCount += loss
-        if epoch % 10 == 0:
-            print('epoch ' + str(epoch) + ' correct rate:' + str(100 * correctCount / len(trainDataset)) + '%')
+        # if epoch % 100 == 0:
+        #     print('epoch ' + str(epoch) + ' correct rate:' + str(100 * correctCount / len(trainDataset)) + '%')
 
     clsModel.eval()
 

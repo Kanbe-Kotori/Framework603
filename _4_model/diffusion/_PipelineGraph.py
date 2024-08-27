@@ -1,18 +1,14 @@
 import os
 import numpy
-import copy
 import datetime
 import torch
-import torchvision
 from tqdm import tqdm
 
 import _1_dataloading.WR2021DataManager as WR2021
-import _2_preprocessing.Normalization as N
-import _2_preprocessing.MovingWindow as MW
 import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 import _4_model.classifier.multichannel.DBL as DBL
-from _4_model.diffusion import GraphModels, Utils, SequencialGraphModels
+from _4_model.diffusion import GraphModels, Utils, SequencialGraphModels, GenDataset
 import _6_network_analysis.GAN_train_test as GANTrainTest
 import _7_visualization.WaveformVisualization as Wave
 
@@ -30,7 +26,7 @@ def train(_matrix, _dataloader, _modelDir, startFromMid=None):
     logFile.write('start time:' + str(startTime) + '\n')
 
     # unetModel = GraphModels.GAE(diffusionSteps, _matrix).to(device)
-    unetModel = SequencialGraphModels.GSUNet(diffusionSteps, _matrix).to(device)
+    unetModel = SequencialGraphModels.GSAttnUNet(diffusionSteps, _matrix).to(device)
     if startFromMid is not None:
         _modelPath = os.path.join(_modelDir, startFromMid)
         unetModel.load_state_dict(torch.load(_modelPath, map_location=device))
@@ -80,7 +76,7 @@ def train(_matrix, _dataloader, _modelDir, startFromMid=None):
 def sample(_matrix, _modelPath, sampleNum):
     with torch.no_grad():
         # model = GraphModels.GAE(diffusionSteps, _matrix).to(device)
-        model = SequencialGraphModels.GSUNet(diffusionSteps, _matrix).to(device)
+        model = SequencialGraphModels.GSAttnUNet(diffusionSteps, _matrix).to(device)
         ckpt = torch.load(_modelPath, map_location=device)
         model.load_state_dict(ckpt)
         print("model load weight done.")
@@ -93,44 +89,14 @@ def sample(_matrix, _modelPath, sampleNum):
 
 
 if __name__ == '__main__':
+    trainData, evalData, testData = GenDataset.genWR2021DatasetRand(trainNum=120, seed=1)
     adjMatrix = G.degreeNorm(WR2021.getAdjMatrix())
 
-    genSamples = []
-
-    baselineData = [WR2021.serialize(data) for data in WR2021.labeledFault(0)]
-    baselineTrain = copy.deepcopy(baselineData[0])
-    baselineTrain.data = baselineTrain.data[:, :300 * 128]
-    baselineTest = copy.deepcopy(baselineData[0])
-    baselineTest.data = baselineTest.data[:, 300 * 128:450 * 128]
-
-    trainData = [baselineTrain]
-    evalData = []
-    testData = [baselineTest]
-
-    for faultType in range(1, 6):
-        singleFaultData = [WR2021.serialize(data) for data in WR2021.labeledFault(faultType)]
-        faultTrain = copy.deepcopy(singleFaultData[0])
-        faultTrain.data = faultTrain.data[:, :30 * 128]
-        trainData.append(faultTrain)
-
-        faultEval = copy.deepcopy(singleFaultData[0])
-        faultEval.data = faultEval.data[:, 30 * 128:300 * 128]
-        evalData.append(faultEval)
-
-        faultTest = copy.deepcopy(singleFaultData[0])
-        faultTest.data = faultTest.data[:, 300 * 128:450 * 128]
-        testData.append(faultTest)
-
-    trainData, dataMin, dataMax = N.rangeNormAll(trainData, -1, 1)
-    evalData = [N.rangeNorm(e, dataMin, dataMax, -1, 1) for e in evalData]
-    testData = [N.rangeNorm(t, dataMin, dataMax, -1, 1) for t in testData]
-
-    evalData = [MW.noOverLap(e, 128) for e in evalData]
-    testData = [MW.noOverLap(t, 128) for t in testData]
-
-    for faultType in range(1, 6):
-        singleFaultSample = MW.noOverLap(trainData[faultType], 128)
-        dataset = Dataset.SDHandler([singleFaultSample])
+    for singleFaultData in trainData:
+        faultType = singleFaultData.label
+        if faultType == 0:
+            continue
+        dataset = Dataset.SDHandler([singleFaultData])
         dataloader = dataset.getLoader(10)
 
         modelDir = "./results/model/{}".format(faultType)
@@ -140,23 +106,54 @@ if __name__ == '__main__':
         if not os.path.exists(sampleDir):
             os.makedirs(sampleDir)
 
-        # train(adjMatrix, dataloader, modelDir)
+        # for i, img in enumerate(singleFaultSample.data):
+        #     Wave.multiSensor(img, sampleDir, "{}".format(i))
 
+        train(adjMatrix, dataloader, modelDir)
         samplePath = os.path.join(sampleDir, 'samples.npy')
         modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
-        # genSample = sample(adjMatrix, modelPath, 270)
-        # numpy.save(samplePath, genSample)
-        # OR
+        genSample = sample(adjMatrix, modelPath, 300)
+        numpy.save(samplePath, genSample)
+
+    # GAN train / GAN test
+    genSamples = []
+    for faultType in range(1, 6):
+        sampleDir = "./results/sample/{}".format(faultType)
+        samplePath = os.path.join(sampleDir, 'samples.npy')
         genSample = numpy.load(samplePath)
-
-        genSamples.append(genSample)
-
-    genSamples = [(g, i + 1) for i, g in enumerate(genSamples)]
+        genSamples.append((genSample[:240], faultType))
     genDataset = Dataset.NdarrayHandler(genSamples)
     realDataset = Dataset.SDHandler(evalData)
     print(genDataset.count())
     print(realDataset.count())
-
     ganTrain = GANTrainTest.trainAndTest(genDataset, realDataset, DBL.CWCNN(), 300)
     ganTest = GANTrainTest.trainAndTest(realDataset, genDataset, DBL.CWCNN(), 300)
     print('gan train: {:.2f}, gan test: {:.2f}'.format(100 * ganTrain, 100 * ganTest))
+
+    # fill
+    baseDataset = []
+    for d in trainData:
+        if d.label == 0:
+            baseDataset.append((numpy.array(d.data), 0))
+    for d in evalData:
+        baseDataset.append((numpy.array(d.data[:6]), d.label))
+    baseDataset = Dataset.NdarrayHandler(baseDataset)
+
+    for fillCount in [6, 14, 24, 54, 94, 144, 294]:
+        genSamples = []
+        for faultType in range(1, 6):
+            sampleDir = "./results/sample/{}".format(faultType)
+            samplePath = os.path.join(sampleDir, 'samples.npy')
+            genSample = numpy.load(samplePath)
+            genSamples.append((genSample[:fillCount], faultType))
+        # for singleFaultData in trainData:
+        #     faultType = singleFaultData.label
+        #     if faultType == 0:
+        #         continue
+        #     genSamples.append((numpy.array(singleFaultData.data[:fillCount]), faultType))
+        genDataset = Dataset.NdarrayHandler(genSamples)
+        fullDataset = Dataset.merge(baseDataset, genDataset)
+        testDataset = Dataset.SDHandler(testData)
+
+        ganTest = GANTrainTest.trainAndTest(fullDataset, testDataset, DBL.CWCNN(), 500)
+        print('fillCount {} result: {:.2f}'.format(fillCount, 100 * ganTest))
