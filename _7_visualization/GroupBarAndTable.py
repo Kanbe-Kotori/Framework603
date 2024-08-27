@@ -51,6 +51,10 @@ def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yCol
     plt.yticks(numpy.arange(40, 101, 10))
     plt.ylabel('Accuracy (%)', fontsize=50)
     plt.legend(fontsize=30, loc='upper left', framealpha=0.3)
+    # plt.gca().yaxis.set_label_position('right')
+    # plt.gca().yaxis.tick_right()
+    # plt.ylabel('Accuracy (%)', fontsize=40)
+    # plt.legend(fontsize=30, bbox_to_anchor=(-0.32, 0.9), loc='upper left', framealpha=0.5)
 
     if not tableErr:
         strData = [[f"{num:.2f}" for num in line] for line in yData]
