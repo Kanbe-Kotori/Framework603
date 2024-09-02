@@ -258,28 +258,37 @@ class NeXtTimeBlock(nn.Module):
 
 
 class STGATBlock2(nn.Module):
-    def __init__(self, inChannel, outChannel, length, numNode=18):
+    def __init__(self, inChannel, sChannel, outChannel, length, numNode=18):
         super(STGATBlock2, self).__init__()
         self.tembProj = nn.Sequential(
             Swish(),
             # nn.Linear(tembDim, sChannel),
-            nn.Linear(tembDim, inChannel*numNode),
+            nn.Linear(tembDim, sChannel*numNode),
         )
-        self.tBlock1 = NeXtTimeBlock(channel=inChannel, length=length)
-        self.tBlock2 = NeXtTimeBlock(channel=inChannel, length=length)
+        self.conv = nn.Sequential(
+            nn.Conv2d(inChannel, sChannel, (1, 3), padding=(0, 1)),
+            nn.BatchNorm2d(sChannel),
+            nn.ReLU()
+        )
+        self.tBlock1 = NeXtTimeBlock(channel=sChannel, length=length)
+        self.tBlock2 = NeXtTimeBlock(channel=sChannel, length=length)
         self.BN = nn.BatchNorm2d(numNode)
 
         # self.sBlock = GATConv(sChannel, outChannel//4, 4)
-        self.sBlock = GATv2Conv(inChannel, outChannel//4, 4, edge_dim=1)
+        self.sBlock = GATv2Conv(sChannel, outChannel//4, 4, edge_dim=1)
 
         self.residual = nn.Identity()
         if inChannel != outChannel:
             self.residual = nn.Sequential(
-                nn.Conv2d(inChannel, outChannel, 1, 1, 0),
+                nn.Conv2d(sChannel, outChannel, 1, 1, 0),
                 nn.BatchNorm2d(outChannel),
             )
 
     def forward(self, x, matrix, temb):
+        x = x.permute(0, 3, 1, 2)
+        x = self.conv(x)
+        x = x.permute(0, 2, 3, 1)
+
         res = self.residual(x.permute(0, 3, 1, 2))
         # temb = self.tembProj(temb)[:, None, None, :]
         temb = self.tembProj(temb).reshape([temb.shape[0], 18, -1])
@@ -319,7 +328,7 @@ class GSAttnUNet(nn.Module):
         # Encoder
         for feature in features:
             # self.encoder.append(STGATBlock(currentChannel, feature, feature))
-            self.encoder.append(STGATBlock2(currentChannel, feature, currentLength))
+            self.encoder.append(STGATBlock2(currentChannel, feature, feature, currentLength))
             self.encoder.append(Down(currentChannel, False))
             currentLength //= 2
             currentChannel = feature
@@ -334,7 +343,7 @@ class GSAttnUNet(nn.Module):
             self.decoder.append(Up(currentChannel, feature, False))
             currentLength *= 2
             # self.decoder.append(STGATBlock(feature + channels.pop(), feature, feature))
-            self.decoder.append(STGATBlock2(feature + channels.pop(), feature, currentLength))
+            self.decoder.append(STGATBlock2(feature + channels.pop(), feature, feature, currentLength))
             currentChannel = feature
 
         # output

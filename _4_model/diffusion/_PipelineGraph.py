@@ -54,7 +54,7 @@ def train(_matrix, _dataloader, _modelDir, startFromMid=None):
                 })
                 logFile.write('epoch {}: loss={}, lr={}'.format(epoch, loss.item(), optimizer.state_dict()['param_groups'][0]["lr"]) + '\n')
         cosineScheduler.step()
-        if epoch % 100 == 0:
+        if epoch % 1000 == 0:
             with torch.no_grad():
                 unetModel.eval()
                 sampler = Utils.GaussianDiffusionSampler(unetModel, diffusionBeta1, diffusionBetaT, diffusionSteps).to(device)
@@ -64,7 +64,7 @@ def train(_matrix, _dataloader, _modelDir, startFromMid=None):
                 for i, img in enumerate(sampledImgs):
                     Wave.multiSensor(img, "./results/sample/{}".format(faultType), "{}_{}".format(epoch, i))
 
-        if epoch % 1000 == 0:
+        if epoch % 4000 == 0:
             fileName = os.path.join(_modelDir, 'ckpt_{}_.pt'.format(epoch))
             torch.save(unetModel.state_dict(), fileName)
 
@@ -121,7 +121,7 @@ if __name__ == '__main__':
         sampleDir = "./results/sample/{}".format(faultType)
         samplePath = os.path.join(sampleDir, 'samples.npy')
         genSample = numpy.load(samplePath)
-        genSamples.append((genSample[:240], faultType))
+        genSamples.append((genSample[:180], faultType))
     genDataset = Dataset.NdarrayHandler(genSamples)
     realDataset = Dataset.SDHandler(evalData)
     print(genDataset.count())
@@ -140,20 +140,24 @@ if __name__ == '__main__':
     baseDataset = Dataset.NdarrayHandler(baseDataset)
 
     for fillCount in [6, 14, 24, 54, 94, 144, 294]:
-        genSamples = []
-        for faultType in range(1, 6):
-            sampleDir = "./results/sample/{}".format(faultType)
-            samplePath = os.path.join(sampleDir, 'samples.npy')
-            genSample = numpy.load(samplePath)
-            genSamples.append((genSample[:fillCount], faultType))
-        # for singleFaultData in trainData:
-        #     faultType = singleFaultData.label
-        #     if faultType == 0:
-        #         continue
-        #     genSamples.append((numpy.array(singleFaultData.data[:fillCount]), faultType))
-        genDataset = Dataset.NdarrayHandler(genSamples)
-        fullDataset = Dataset.merge(baseDataset, genDataset)
-        testDataset = Dataset.SDHandler(testData)
+        acc = 0
+        for times in range(10):
+            genSamples = []
+            for faultType in range(1, 6):
+                sampleDir = "./results/sample/{}".format(faultType)
+                samplePath = os.path.join(sampleDir, 'samples.npy')
+                genSample = numpy.load(samplePath)
+                numpy.random.shuffle(genSample)
+                genSamples.append((genSample[:fillCount], faultType))
+            # for singleFaultData in trainData:
+            #     faultType = singleFaultData.label
+            #     if faultType == 0:
+            #         continue
+            #     genSamples.append((numpy.array(singleFaultData.data[:fillCount]), faultType))
+            genDataset = Dataset.NdarrayHandler(genSamples)
+            fullDataset = Dataset.merge(baseDataset, genDataset)
+            testDataset = Dataset.SDHandler(testData)
 
-        ganTest = GANTrainTest.trainAndTest(fullDataset, testDataset, DBL.CWCNN(), 500)
-        print('fillCount {} result: {:.2f}'.format(fillCount, 100 * ganTest))
+            ganTest = GANTrainTest.trainAndTest(fullDataset, testDataset, DBL.CWCNN(), 500)
+            acc += ganTest
+        print('fillCount {} result: {:.2f}'.format(fillCount, 10 * acc))

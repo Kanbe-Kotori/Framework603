@@ -3,6 +3,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.optim.lr_scheduler import _LRScheduler
 
+import _1_dataloading.WR2021DataManager as WR2021
+import _2_preprocessing.GraphUtils as G
+
 
 def extract(v, t, x_shape):
     """
@@ -37,6 +40,7 @@ class GaussianDiffusionTrainer(nn.Module):
         """
         t = torch.randint(self.T, size=(x_0.shape[0], ), device=x_0.device)
         noise = torch.randn_like(x_0)
+        # noise = GraphGaussianRandLike(x_0)
         x_t = (
             extract(self.sqrt_alphas_bar, t, x_0.shape) * x_0 +
             extract(self.sqrt_one_minus_alphas_bar, t, x_0.shape) * noise)
@@ -90,6 +94,7 @@ class GaussianDiffusionSampler(nn.Module):
             # no noise when t == 0
             if time_step > 0:
                 noise = torch.randn_like(x_t)
+                # noise = GraphGaussianRandLike(x_t)
             else:
                 noise = 0
             x_t = mean + torch.sqrt(var) * noise
@@ -126,3 +131,17 @@ class GradualWarmupScheduler(_LRScheduler):
                 self.after_scheduler.step(epoch - self.total_epoch)
         else:
             return super(GradualWarmupScheduler, self).step(epoch)
+
+
+def GraphGaussianRandLike(x):
+    adjMatrix = G.degreeNorm(WR2021.getAdjMatrix())
+    adjMatrix = torch.tensor(adjMatrix)
+
+    B, N, L = x.shape
+    noisy_features = torch.normal(mean=0, std=1, size=(B, N, L))
+    weighted_features = torch.zeros((B, N, L), dtype=torch.float32)
+    for g in range(B):
+        for i in range(N):
+            adj_row = adjMatrix[i].unsqueeze(-1)
+            weighted_features[g, i] = torch.sum(noisy_features[g] * adj_row, dim=0)
+    return weighted_features.cuda()

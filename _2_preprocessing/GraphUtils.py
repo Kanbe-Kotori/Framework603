@@ -1,5 +1,6 @@
 import numpy
 from numpy import ndarray
+from torch import tensor
 
 
 def degreeNorm(adjMatrix: ndarray) -> ndarray:
@@ -10,3 +11,22 @@ def degreeNorm(adjMatrix: ndarray) -> ndarray:
     degreeMatrix = numpy.diag(degrees)
     normalized_adj_matrix = numpy.linalg.inv(degreeMatrix) @ adjMatrix
     return normalized_adj_matrix
+
+
+def matrixToIndex(adjMatrix: ndarray, weight=False):
+    row, col = numpy.nonzero(adjMatrix)
+    edge_index = numpy.vstack((row, col))
+    edge_weight = adjMatrix[row, col]
+    if weight:
+        return edge_index, edge_weight
+    else:
+        return edge_index
+
+
+def tenserToIndex(adjMatrix: tensor, weight=False):
+    edge_index = adjMatrix.nonzero(as_tuple=False).t()
+    edge_weight = adjMatrix[edge_index[0], edge_index[1]]
+    if weight:
+        return edge_index, edge_weight
+    else:
+        return edge_index
