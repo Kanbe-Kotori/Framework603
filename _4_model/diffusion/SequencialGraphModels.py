@@ -185,16 +185,17 @@ class GSUNet(nn.Module):
 
 
 class STGATBlock(nn.Module):
-    def __init__(self, inChannel, sChannel, outChannel, numNode=18):
+    def __init__(self, inChannel, sChannel, outChannel, length, numNode=18):
         super(STGATBlock, self).__init__()
         self.tembProj = nn.Sequential(
             Swish(),
             # nn.Linear(tembDim, sChannel),
             nn.Linear(tembDim, sChannel*numNode),
         )
-        self.tBlock1 = TimeBlock(inChannel=inChannel, outChannel=sChannel)
-        self.tBlock2 = TimeBlock(inChannel=sChannel, outChannel=sChannel)
-        self.BN = nn.BatchNorm2d(numNode)
+        self.tBlock1 = TimeBlockSmall(inChannel=inChannel, outChannel=sChannel)
+        self.tBlock2 = TimeBlockSmall(inChannel=sChannel, outChannel=sChannel)
+        # self.BN = nn.BatchNorm2d(numNode)
+        self.LN = nn.LayerNorm([18, length, sChannel])
 
         # self.sBlock = GATConv(sChannel, outChannel//4, 4)
         self.sBlock = GATv2Conv(sChannel, outChannel//4, 4, edge_dim=1)
@@ -215,7 +216,7 @@ class STGATBlock(nn.Module):
         t1 = self.tBlock1(x)
         t1 += temb
         t2 = self.tBlock2(t1)
-        t2 = self.BN(t2)
+        t2 = self.LN(t2)
 
         B, N, L, C = t2.shape
         t2 = t2.reshape([-1, C])
@@ -314,6 +315,39 @@ class STGATBlock2(nn.Module):
         return s + res.permute(0, 2, 3, 1)
 
 
+class TimeAttnBlock(nn.Module):
+    def __init__(self, inChannel, outChannel, kernel_size=3, numHeads=4):
+        super(TimeAttnBlock, self).__init__()
+        self.mha = nn.MultiheadAttention(embed_dim=inChannel, num_heads=numHeads)
+        self.conv = nn.Conv2d(inChannel, outChannel, (1, kernel_size), padding=(0, (kernel_size - 1) // 2))
+
+    def forward(self, x):
+        B, N, L, C = x.shape
+        z = x.view(B * N, L, C).permute(1, 0, 2)  # [L, B * N, C]
+
+        z, _ = self.mha(z, z, z)
+        z = z.view(L, B, N, C).permute(1, 3, 2, 0)  # [B, C, N, L]
+
+        z = self.conv(z)
+        return z.permute(0, 2, 3, 1)  # [B, N, L, C]
+
+
+class TimeBlockSmall(nn.Module):
+    def __init__(self, inChannel, outChannel, kernel_size=3):
+        super(TimeBlockSmall, self).__init__()
+        padding = (kernel_size - 1) // 2
+        self.conv = nn.Sequential(
+            nn.Conv2d(inChannel, outChannel, (1, kernel_size), padding=(0, padding)),
+            # nn.BatchNorm2d(outChannel),
+            # Swish()
+        )
+
+    def forward(self, x):
+        x = x.permute(0, 3, 1, 2)  # [B, C, N, L]
+        x = self.conv(x)
+        return x.permute(0, 2, 3, 1)  # [B, N, L, C]
+
+
 class GSAttnUNet(nn.Module):
     def __init__(self, T, matrix, features=GSUnetFeatures):
         super(GSAttnUNet, self).__init__()
@@ -327,23 +361,23 @@ class GSAttnUNet(nn.Module):
         channels = []
         # Encoder
         for feature in features:
-            # self.encoder.append(STGATBlock(currentChannel, feature, feature))
-            self.encoder.append(STGATBlock2(currentChannel, feature, feature, currentLength))
+            self.encoder.append(STGATBlock(currentChannel, feature, feature, currentLength))
+            # self.encoder.append(STGATBlock2(currentChannel, feature, feature, currentLength))
             self.encoder.append(Down(currentChannel, False))
             currentLength //= 2
             currentChannel = feature
             channels.append(currentChannel)
 
         # Bottleneck
-        self.bottleneck = STGATBlock(features[-1], features[-1], features[-1])
+        self.bottleneck = STGATBlock(features[-1], features[-1], features[-1], currentLength)
         currentChannel = features[-1]
 
         # Decoder
         for feature in reversed(features):
             self.decoder.append(Up(currentChannel, feature, False))
             currentLength *= 2
-            # self.decoder.append(STGATBlock(feature + channels.pop(), feature, feature))
-            self.decoder.append(STGATBlock2(feature + channels.pop(), feature, feature, currentLength))
+            self.decoder.append(STGATBlock(feature + channels.pop(), feature, feature, currentLength))
+            # self.decoder.append(STGATBlock2(feature + channels.pop(), feature, feature, currentLength))
             currentChannel = feature
 
         # output
@@ -373,6 +407,100 @@ class GSAttnUNet(nn.Module):
             skip = skipConnections[ind//2]
             concat = torch.cat((skip, x), dim=3)
             x = self.decoder[ind+1](concat, self.matrix, temb)
+
+        x = self.output(x)
+        return x.squeeze()
+
+
+class ResidualMHA(nn.Module):
+    def __init__(self, sDim, numHead=4):
+        super(ResidualMHA, self).__init__()
+        self.mha = nn.MultiheadAttention(embed_dim=sDim, num_heads=numHead, batch_first=True)
+        self.layernorm = nn.LayerNorm(sDim)
+        self.feedforward = nn.Sequential(
+            nn.Linear(sDim, sDim),
+            nn.ReLU(),
+            nn.Linear(sDim, sDim)
+        )
+        self.layernorm2 = nn.LayerNorm(sDim)
+
+    def forward(self, x):
+        B, N, L, C = x.shape
+        x = x.view(B * N, L, C)
+
+        attn, _ = self.mha(x, x, x)
+        attn = self.layernorm(attn + x)  # Residual connection 1
+
+        ff = self.feedforward(attn)
+        ff = self.layernorm2(ff + attn)  # Residual connection 2
+        output = ff.view(B, N, L, C)
+
+        return output
+
+
+class GSAttnUNet2(nn.Module):
+    def __init__(self, T, matrix, features=GSUnetFeatures):
+        super(GSAttnUNet2, self).__init__()
+        self.matrix = torch.tensor(matrix, dtype=torch.float, requires_grad=False).cuda()
+        self.encoder = nn.ModuleList()
+        self.decoder = nn.ModuleList()
+        self.tembLayer = TimeEmbedding(T, features[0], tembDim)
+
+        currentChannel = 1
+        currentLength = 128
+        channels = []
+        # Encoder
+        for feature in features:
+            self.encoder.append(STGATBlock(currentChannel, feature, feature))
+            self.encoder.append(Down(currentChannel, False))
+            currentLength //= 2
+            currentChannel = feature
+            channels.append(currentChannel)
+
+        # Bottleneck
+        self.bottleneck = STGATBlock(features[-1], features[-1], features[-1])
+        currentChannel = features[-1]
+
+        # Decoder
+        for feature in reversed(features):
+            self.decoder.append(Up(currentChannel, feature, False))
+            currentLength *= 2
+            self.decoder.append(STGATBlock(feature + channels.pop(), feature, feature))
+            currentChannel = feature
+
+        # skip
+        self.mha_blocks = nn.ModuleList([ResidualMHA(feature, 4) for feature in features])
+
+        # Output layer
+        self.output = nn.Sequential(
+            TimeBlock(features[0], 1, kernel_size=1)
+        )
+
+    def forward(self, x, t):
+        x = x.unsqueeze(3)
+
+        temb = self.tembLayer(t)
+        skipConnections = []
+
+        # Encoder
+        for ind in range(0, len(self.encoder), 2):
+            x = self.encoder[ind](x, self.matrix, temb)
+            skip = self.mha_blocks[ind // 2](x)
+            skipConnections.append(skip)
+            x = self.encoder[ind + 1](x, temb)
+
+        # Bottleneck
+        x = self.bottleneck(x, self.matrix, temb)
+        skipConnections = skipConnections[::-1]
+
+        # Decoder
+        for ind in range(0, len(self.decoder), 2):
+            x = self.decoder[ind](x, temb)
+            skip = skipConnections[ind // 2]
+
+            # Concatenate skip connection and decoder output
+            concat = torch.cat((skip, x), dim=3)
+            x = self.decoder[ind + 1](concat, self.matrix, temb)
 
         x = self.output(x)
         return x.squeeze()

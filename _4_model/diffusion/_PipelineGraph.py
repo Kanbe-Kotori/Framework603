@@ -8,7 +8,7 @@ import _1_dataloading.WR2021DataManager as WR2021
 import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 import _4_model.classifier.multichannel.DBL as DBL
-from _4_model.diffusion import GraphModels, Utils, SequencialGraphModels, GenDataset
+from _4_model.diffusion import GraphModels, Utils, SGDiff_Final, GenDataset
 import _6_network_analysis.GAN_train_test as GANTrainTest
 import _7_visualization.WaveformVisualization as Wave
 
@@ -26,7 +26,7 @@ def train(_matrix, _dataloader, _modelDir, startFromMid=None):
     logFile.write('start time:' + str(startTime) + '\n')
 
     # unetModel = GraphModels.GAE(diffusionSteps, _matrix).to(device)
-    unetModel = SequencialGraphModels.GSAttnUNet(diffusionSteps, _matrix).to(device)
+    unetModel = SGDiff_Final.GSAttnUNet(diffusionSteps, _matrix).to(device)
     if startFromMid is not None:
         _modelPath = os.path.join(_modelDir, startFromMid)
         unetModel.load_state_dict(torch.load(_modelPath, map_location=device))
@@ -64,7 +64,7 @@ def train(_matrix, _dataloader, _modelDir, startFromMid=None):
                 for i, img in enumerate(sampledImgs):
                     Wave.multiSensor(img, "./results/sample/{}".format(faultType), "{}_{}".format(epoch, i))
 
-        if epoch % 4000 == 0:
+        if epoch % 2000 == 0:
             fileName = os.path.join(_modelDir, 'ckpt_{}_.pt'.format(epoch))
             torch.save(unetModel.state_dict(), fileName)
 
@@ -76,7 +76,7 @@ def train(_matrix, _dataloader, _modelDir, startFromMid=None):
 def sample(_matrix, _modelPath, sampleNum):
     with torch.no_grad():
         # model = GraphModels.GAE(diffusionSteps, _matrix).to(device)
-        model = SequencialGraphModels.GSAttnUNet(diffusionSteps, _matrix).to(device)
+        model = SGDiff_Final.GSAttnUNet(diffusionSteps, _matrix).to(device)
         ckpt = torch.load(_modelPath, map_location=device)
         model.load_state_dict(ckpt)
         print("model load weight done.")
@@ -89,7 +89,7 @@ def sample(_matrix, _modelPath, sampleNum):
 
 
 if __name__ == '__main__':
-    trainData, evalData, testData = GenDataset.genWR2021DatasetRand(trainNum=120, seed=1)
+    trainData, evalData, testData = GenDataset.genWR2023DatasetRand()
     adjMatrix = G.degreeNorm(WR2021.getAdjMatrix())
 
     for singleFaultData in trainData:
@@ -97,7 +97,7 @@ if __name__ == '__main__':
         if faultType == 0:
             continue
         dataset = Dataset.SDHandler([singleFaultData])
-        dataloader = dataset.getLoader(10)
+        dataloader = dataset.getLoader(50)
 
         modelDir = "./results/model/{}".format(faultType)
         sampleDir = "./results/sample/{}".format(faultType)
@@ -112,16 +112,16 @@ if __name__ == '__main__':
         train(adjMatrix, dataloader, modelDir)
         samplePath = os.path.join(sampleDir, 'samples.npy')
         modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
-        genSample = sample(adjMatrix, modelPath, 300)
+        genSample = sample(adjMatrix, modelPath, 500)
         numpy.save(samplePath, genSample)
 
     # GAN train / GAN test
     genSamples = []
-    for faultType in range(1, 6):
+    for faultType in range(1, 8):
         sampleDir = "./results/sample/{}".format(faultType)
         samplePath = os.path.join(sampleDir, 'samples.npy')
         genSample = numpy.load(samplePath)
-        genSamples.append((genSample[:180], faultType))
+        genSamples.append((genSample[:500], faultType))
     genDataset = Dataset.NdarrayHandler(genSamples)
     realDataset = Dataset.SDHandler(evalData)
     print(genDataset.count())
@@ -136,14 +136,14 @@ if __name__ == '__main__':
         if d.label == 0:
             baseDataset.append((numpy.array(d.data), 0))
     for d in evalData:
-        baseDataset.append((numpy.array(d.data[:6]), d.label))
+        baseDataset.append((numpy.array(d.data[:5]), d.label))
     baseDataset = Dataset.NdarrayHandler(baseDataset)
 
-    for fillCount in [6, 14, 24, 54, 94, 144, 294]:
+    for fillCount in [5, 15, 20, 45, 95, 245, 495]:  # [6, 14, 24, 54, 94, 144, 294]
         acc = 0
         for times in range(10):
             genSamples = []
-            for faultType in range(1, 6):
+            for faultType in range(1, 8):
                 sampleDir = "./results/sample/{}".format(faultType)
                 samplePath = os.path.join(sampleDir, 'samples.npy')
                 genSample = numpy.load(samplePath)
@@ -158,6 +158,7 @@ if __name__ == '__main__':
             fullDataset = Dataset.merge(baseDataset, genDataset)
             testDataset = Dataset.SDHandler(testData)
 
-            ganTest = GANTrainTest.trainAndTest(fullDataset, testDataset, DBL.CWCNN(), 500)
+            ganTest = GANTrainTest.trainAndTest(fullDataset, testDataset, DBL.CWCNN(), 300)
+            # print(ganTest)
             acc += ganTest
         print('fillCount {} result: {:.2f}'.format(fillCount, 10 * acc))

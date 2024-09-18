@@ -3,6 +3,7 @@ import copy
 import GenericDataStructures
 
 import _1_dataloading.WR2021DataManager as WR2021
+import _1_dataloading.WR2023DataManager as WR2023
 import _2_preprocessing.Normalization as N
 import _2_preprocessing.MovingWindow as MW
 
@@ -68,5 +69,41 @@ def genWR2021DatasetRand(trainNum=60, evalNum=300, testNum=450, dataLen=128, see
             _trainData.append(dataTrain)
             _evalData.append(dataEval)
             _testData.append(dataTest)
+
+    return _trainData, _evalData, _testData
+
+
+def genWR2023DatasetRand(trainNum=500, evalNum=1000, testNum=500, dataLen=128, seed=19260817):
+    numpy.random.seed(seed)
+
+    _trainData = []
+    _evalData = []
+
+    _trainEvalData = [WR2023.serialize(data) for data in WR2023.readTrain()]
+    _testData = [WR2023.serialize(data) for data in WR2023.readTest()]
+    _trainEvalData, dataMin, dataMax = N.rangeNormAll(_trainEvalData, -1, 1)
+    _testData = [N.rangeNorm(t, dataMin, dataMax, -1, 1) for t in _testData]
+    _testData = [MW.fixedNumber(t, dataLen, testNum) for t in _testData]
+
+    temp7 = None
+    for data in _trainEvalData:
+        if data.label == 0:
+            dataMW = MW.fixedNumber(data, dataLen, evalNum)
+            numpy.random.shuffle(dataMW.data)
+            dataMW.data = dataMW.data[:trainNum]
+            _trainData.append(dataMW)
+        else:
+            if data.label == 7:
+                if temp7 is None:
+                    temp7 = data
+                    continue
+                else:
+                    data.data = numpy.concatenate((data.data, temp7.data), axis=1)
+            dataMW = MW.fixedNumber(data, dataLen, evalNum)
+            numpy.random.shuffle(dataMW.data)
+            dataTrain = GenericDataStructures.WindowedSensorData(dataMW.data[:trainNum], data.label)
+            dataEval = GenericDataStructures.WindowedSensorData(dataMW.data[trainNum:evalNum], data.label)
+            _trainData.append(dataTrain)
+            _evalData.append(dataEval)
 
     return _trainData, _evalData, _testData
