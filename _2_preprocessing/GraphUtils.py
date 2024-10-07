@@ -1,6 +1,12 @@
 import numpy
 from numpy import ndarray
 from torch import tensor
+import networkx as nx
+
+
+def genRandomGraph(numNode, prob):
+    graph = nx.erdos_renyi_graph(numNode, prob)
+    return nx.to_numpy_array(graph)
 
 
 def degreeNorm(adjMatrix: ndarray) -> ndarray:

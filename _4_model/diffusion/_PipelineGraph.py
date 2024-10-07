@@ -163,7 +163,7 @@ if __name__ == '__main__':
 
     # similarity
     for faultType in range(1, 8):
-        sampleDir = "./results/LN4k_M/sample/{}".format(faultType)
+        sampleDir = "./results/sample/{}".format(faultType)
         samplePath = os.path.join(sampleDir, 'samples.npy')
         genSample = numpy.load(samplePath)
         realSample = next((x for x in evalData if x.label == faultType), None)
