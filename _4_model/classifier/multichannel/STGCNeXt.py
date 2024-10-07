@@ -147,6 +147,8 @@ class STGCNeXt(nn.Module):
         :param x: [Batch, Node, Length, Diff]
         :return: feature before output layer.
         """
+        if x.ndim == 3:
+            x = x.unsqueeze(3)
         x = x.permute(0, 3, 1, 2)
         x = self.conv1(x)
         x = x.permute(0, 2, 3, 1)

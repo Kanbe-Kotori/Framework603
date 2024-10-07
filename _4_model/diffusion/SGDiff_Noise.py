@@ -1,4 +1,6 @@
 import math
+
+import numpy
 import torch
 import torch.nn as nn
 from torch_geometric.nn import GCNConv, GATConv, GATv2Conv, BatchNorm
@@ -90,15 +92,12 @@ class STGATBlock(nn.Module):
         super(STGATBlock, self).__init__()
         self.tembProj = nn.Sequential(
             Swish(),
-            # nn.Linear(tembDim, sChannel),
             nn.Linear(tembDim, sChannel*numNode),
         )
         self.tBlock1 = TimeBlock(inChannel=inChannel, outChannel=sChannel)
         self.tBlock2 = TimeBlock(inChannel=sChannel, outChannel=sChannel)
-        # self.BN = nn.BatchNorm2d(numNode)
         self.LN = nn.LayerNorm([18, length, sChannel])
 
-        # self.sBlock = GATConv(sChannel, outChannel//4, 4)
         self.sBlock = GATv2Conv(sChannel, outChannel//4, 4, edge_dim=1)
 
         self.residual = nn.Identity()
@@ -108,9 +107,8 @@ class STGATBlock(nn.Module):
                 nn.BatchNorm2d(outChannel),
             )
 
-    def forward(self, x, matrix, temb):
+    def forward(self, x, edges, values, temb):
         res = self.residual(x.permute(0, 3, 1, 2))
-        # temb = self.tembProj(temb)[:, None, None, :]
         temb = self.tembProj(temb).reshape([temb.shape[0], 18, -1])
         temb = temb[:, :, None, :]
 
@@ -122,14 +120,7 @@ class STGATBlock(nn.Module):
         B, N, L, C = t2.shape
         t2 = t2.reshape([-1, C])
 
-        edge, value = G.tenserToIndex(matrix, True)
-        offsets = torch.arange(B).cuda() * N
-        offsets = offsets.view(-1, 1, 1)
-        edge = edge + offsets
-        edge = edge.view(2, -1)
-        value = value.repeat(B)
-
-        s = self.sBlock(t2, edge, value)
+        s = self.sBlock(t2, edges, values)
         s = s.reshape([B, N, L, -1])
         return s + res.permute(0, 2, 3, 1)
 
@@ -137,7 +128,7 @@ class STGATBlock(nn.Module):
 class GSAttnUNet(nn.Module):
     def __init__(self, T, matrix, features=GSUnetFeatures):
         super(GSAttnUNet, self).__init__()
-        self.matrix = torch.tensor(matrix, dtype=torch.float, requires_grad=False).cuda()
+        self.matrix = matrix
         self.encoder = nn.ModuleList()
         self.decoder = nn.ModuleList()
         self.tembLayer = TimeEmbedding(T, features[0], tembDim)
@@ -148,7 +139,6 @@ class GSAttnUNet(nn.Module):
         # Encoder
         for feature in features:
             self.encoder.append(STGATBlock(currentChannel, feature, feature, currentLength))
-            # self.encoder.append(STGATBlock2(currentChannel, feature, feature, currentLength))
             self.encoder.append(Down(currentChannel, False))
             currentLength //= 2
             currentChannel = feature
@@ -163,7 +153,6 @@ class GSAttnUNet(nn.Module):
             self.decoder.append(Up(currentChannel, feature, False))
             currentLength *= 2
             self.decoder.append(STGATBlock(feature + channels.pop(), feature, feature, currentLength))
-            # self.decoder.append(STGATBlock2(feature + channels.pop(), feature, feature, currentLength))
             currentChannel = feature
 
         # output
@@ -177,14 +166,27 @@ class GSAttnUNet(nn.Module):
         temb = self.tembLayer(t)
         skipConnections = []
 
+        edges = []
+        values = []
+        for i in range(x.shape[0]):
+            random_graph = G.degreeNorm(numpy.eye(18) + G.genRandomGraph(18, prob=0.25))
+            blend_ratio = t[i].item() / 1000
+            mixed_matrix = (1 - blend_ratio) * self.matrix + blend_ratio * random_graph
+            mixed_matrix = torch.tensor(mixed_matrix, dtype=torch.float, requires_grad=False).cuda()
+            edge, value = G.tenserToIndex(mixed_matrix, True)
+            edges.append(edge)
+            values.append(value)
+        edges = torch.cat(edges, dim=1)
+        values = torch.cat(values, dim=0)
+
         # Encoder
         for ind in range(0, len(self.encoder), 2):
-            x = self.encoder[ind](x, self.matrix, temb)
+            x = self.encoder[ind](x, edges, values, temb)
             skipConnections.append(x)
             x = self.encoder[ind+1](x, temb)
 
         # Bottleneck
-        x = self.bottleneck(x, self.matrix, temb)
+        x = self.bottleneck(x, edges, values, temb)
         skipConnections = skipConnections[::-1]
 
         # Decoder
@@ -192,7 +194,7 @@ class GSAttnUNet(nn.Module):
             x = self.decoder[ind](x, temb)
             skip = skipConnections[ind//2]
             concat = torch.cat((skip, x), dim=3)
-            x = self.decoder[ind+1](concat, self.matrix, temb)
+            x = self.decoder[ind+1](concat, edges, values, temb)
 
         x = self.output(x)
         return x.squeeze()
