@@ -54,6 +54,10 @@ class Dataset1D(data.Dataset):
         count = pd.value_counts([a[1] for a in self.listData])
         return count
 
+    def getLabels(self):
+        labels = [label for _, label in self.listData]
+        return set(labels)
+
 
 def merge(dataset1: Dataset1D, dataset2: Dataset1D) -> Dataset1D:
     """

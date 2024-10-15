@@ -14,7 +14,7 @@ if __name__ == '__main__':
     trainData, evalData, testData = GenDataset.genWR2023DatasetRand()
     adjMatrix = G.degreeNorm(WR2021.getAdjMatrix())
 
-    for testName in ['LN4k_M']:
+    for testName in ['wgangp']:
         # GAN train / GAN test
         genSamples = []
         for faultType in range(1, 8):
@@ -45,17 +45,12 @@ if __name__ == '__main__':
                     genSample = numpy.load(samplePath)
                     numpy.random.shuffle(genSample)
                     genSamples.append((genSample[:fillCount], faultType))
-                # for singleFaultData in trainData:
-                #     faultType = singleFaultData.label
-                #     if faultType == 0:
-                #         continue
-                #     genSamples.append((numpy.array(singleFaultData.data[:fillCount]), faultType))
                 genDataset = Dataset.NdarrayHandler(genSamples)
                 fullDataset = Dataset.merge(baseDataset, genDataset)
                 testDataset = Dataset.SDHandler(testData)
 
-                singleAcc = Acc.execute(fullDataset, testDataset, DBL.CWCNN(), 300)
-                print(singleAcc)
+                singleAcc, _ = Acc.execute(fullDataset, testDataset, DBL.CWCNN(), 300)
+                # print(singleAcc)
                 acc.append(singleAcc)
             print('fillCount {} result: {:.2f}'.format(fillCount, 100 * numpy.mean(acc)))
 

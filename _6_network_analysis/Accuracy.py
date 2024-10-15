@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import _7_visualization.ConfusionMatrix as CM
 
 GPU: bool = torch.cuda.is_available()
 
@@ -33,6 +34,9 @@ def execute(trainDataset, testDataset, clsModel: nn.Module, trainEpoch, batchSiz
 
     clsModel.eval()
 
+    faultType = len(testDataset.getLabels())
+    cm = torch.zeros(faultType, faultType)
+
     correctCount = 0
     for (feature, label) in testLoader:
         if GPU:
@@ -40,5 +44,6 @@ def execute(trainDataset, testDataset, clsModel: nn.Module, trainEpoch, batchSiz
         modelOutputs = clsModel(feature)
         (_, outputType) = torch.max(modelOutputs.data, 1)
         correctCount += torch.eq(outputType, label).sum().item()
+        cm = CM.updateMatrix(outputType, labels=label, matrix=cm)
     testAcc = correctCount / len(testDataset)
-    return testAcc
+    return testAcc, cm
