@@ -45,6 +45,7 @@ def updateMatrix(preds, labels, matrix):
 
 def normalize(matrix):
     actualNum = torch.sum(matrix, dim=0)
+    actualNum[actualNum == 0] = 1e-8
     matrix = matrix / actualNum
     return matrix
 

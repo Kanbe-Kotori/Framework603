@@ -7,13 +7,13 @@ from typing import Type
 
 
 def execute(realDataset, genDataset, clsModelClass: Type[nn.Module], trainEpoch, batchSize=64, lr=1e-3, testTimes=10):
-    faultType = len(realDataset.getLabels())
+    faultType = len(realDataset.getLabels()) + 1
     matrixTrain, matrixTest = torch.zeros(faultType, faultType), torch.zeros(faultType, faultType)
 
     ganTrain, ganTest = 0, 0
     for _ in range(testTimes):
-        trainAcc, trainCM = Acc.execute(genDataset, realDataset, clsModelClass(), trainEpoch, batchSize, lr)
-        testAcc, testCM = Acc.execute(realDataset, genDataset, clsModelClass(), trainEpoch, batchSize, lr)
+        trainAcc, trainCM = Acc.execute(genDataset, realDataset, clsModelClass(), trainEpoch, batchSize, lr, faultType)
+        testAcc, testCM = Acc.execute(realDataset, genDataset, clsModelClass(), trainEpoch, batchSize, lr, faultType)
         # print("{:.2f}\t{:.2f}".format(100*train, 100*test))
         ganTrain += trainAcc
         ganTest += testAcc

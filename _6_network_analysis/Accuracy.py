@@ -5,7 +5,7 @@ import _7_visualization.ConfusionMatrix as CM
 GPU: bool = torch.cuda.is_available()
 
 
-def execute(trainDataset, testDataset, clsModel: nn.Module, trainEpoch, batchSize=64, lr=1e-3):
+def execute(trainDataset, testDataset, clsModel: nn.Module, trainEpoch, batchSize=64, lr=1e-3, faultType=None):
     trainLoader = trainDataset.getLoader(batchSize)
     testLoader = testDataset.getLoader(batchSize)
 
@@ -34,7 +34,8 @@ def execute(trainDataset, testDataset, clsModel: nn.Module, trainEpoch, batchSiz
 
     clsModel.eval()
 
-    faultType = len(testDataset.getLabels())
+    if faultType is None:
+        faultType = len(testDataset.getLabels())
     cm = torch.zeros(faultType, faultType)
 
     correctCount = 0
