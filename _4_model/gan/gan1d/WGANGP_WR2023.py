@@ -8,35 +8,10 @@ from _4_model.diffusion import GenDataset
 import _7_visualization.WaveformVisualization as Wave
 
 
-class Generator1(nn.Module):
-    def __init__(self, noiseDim=100, outChannel=18, outLen=128):
-        super(Generator1, self).__init__()
+class Generator(nn.Module):
+    def __init__(self, noiseDim=128, outChannel=18, outLen=128):
+        super(Generator, self).__init__()
         self.fc = nn.Linear(noiseDim, 256 * (outLen // 16))
-        self.convT = nn.Sequential(
-            nn.ConvTranspose1d(256, 128, kernel_size=4, stride=2, padding=1),
-            nn.BatchNorm1d(128),
-            nn.ReLU(),
-            nn.ConvTranspose1d(128, 64, kernel_size=4, stride=2, padding=1),
-            nn.BatchNorm1d(64),
-            nn.ReLU(),
-            nn.ConvTranspose1d(64, 32, kernel_size=4, stride=2, padding=1),
-            nn.BatchNorm1d(32),
-            nn.ReLU(),
-            nn.ConvTranspose1d(32, outChannel, kernel_size=4, stride=2, padding=1),
-            nn.Tanh()
-        )
-
-    def forward(self, x):
-        x = self.fc(x)
-        x = x.view(x.size(0), 256, -1)
-        x = self.convT(x)
-        return torch.clamp(x, -1, 1)
-
-
-class Generator2(nn.Module):
-    def __init__(self, noise_dim=100, out_channels=18, out_length=128):
-        super(Generator2, self).__init__()
-        self.fc = nn.Linear(noise_dim, 256 * (out_length // 16))
         self.conv = nn.Sequential(
             nn.Upsample(scale_factor=2),
             nn.Conv1d(256, 128, kernel_size=3, stride=1, padding=1),
@@ -51,47 +26,44 @@ class Generator2(nn.Module):
             nn.BatchNorm1d(32),
             nn.ReLU(),
             nn.Upsample(scale_factor=2),
-            nn.Conv1d(32, out_channels, kernel_size=3, stride=1, padding=1),
-            # nn.Tanh()
+            nn.Conv1d(32, outChannel, kernel_size=3, stride=1, padding=1),
+            nn.Tanh()
         )
 
     def forward(self, x):
-        x = self.fc(x).view(x.size(0), 256, -1)
+        x = self.fc(x)
+        x = x.view(x.size(0), 256, -1)
         x = self.conv(x)
-        return torch.clamp(x, -1, 1)
+        # x = torch.clamp(x, -1, 1)
+        return x
 
 
 class Discriminator(nn.Module):
-    def __init__(self, in_channels=18):
+    def __init__(self):
         super(Discriminator, self).__init__()
-        self.conv = nn.Sequential(
-            nn.Conv1d(in_channels, 32, kernel_size=4, stride=2, padding=1),
+        self.fc = nn.Sequential(
+            nn.Linear(18 * 128, 512),
             nn.LeakyReLU(0.2),
-            nn.Conv1d(32, 64, kernel_size=4, stride=2, padding=1),
-            nn.LayerNorm([64, 32]),
+            nn.Linear(512, 256),
             nn.LeakyReLU(0.2),
-            nn.Conv1d(64, 128, kernel_size=4, stride=2, padding=1),
-            nn.LayerNorm([128, 16]),
+            nn.Linear(256, 128),
             nn.LeakyReLU(0.2),
-            nn.Conv1d(128, 256, kernel_size=4, stride=2, padding=1),
-            nn.LayerNorm([256, 8]),
-            nn.LeakyReLU(0.2),
+            nn.Linear(128, 1),
         )
-        self.fc = nn.Linear(256 * 8, 1)
 
     def forward(self, x):
-        x = self.conv(x)
         x = x.view(x.size(0), -1)
-        return self.fc(x)
+        x = self.fc(x)
+        return x
 
 
 def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: str = '', inspectionInterval: int = 4000,
           modelPath: str = '', modelInterval: int = 20000):
     dataLoader = dataset.getLoader(50)
-    lambda_gp = 10
+    lambda_gp = 5
 
     GPU: bool = torch.cuda.is_available()
-    generator = Generator2()
+    generator = Generator()
     discriminator = Discriminator()
 
     if GPU:
@@ -128,7 +100,7 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
             if GPU:
                 (dataR, label) = (dataR.cuda(), label.cuda())
 
-            z = torch.FloatTensor(numpy.random.normal(0, 1, (dataR.shape[0], 100))).cuda()
+            z = torch.FloatTensor(numpy.random.normal(0, 1, (dataR.shape[0], 128))).cuda()
             # ---------------------
             #  Train Discriminator
             # ---------------------
@@ -185,12 +157,12 @@ def sample(localModel: str, batch: int, epoch: int, outputPath: str):
     if not os.path.isdir(outputPath):
         os.makedirs(outputPath)
     fullPath = os.path.join(outputPath, 'samples.npy')
-    generator = Generator2()
+    generator = Generator()
     generator.load_state_dict(torch.load(localModel))
     generator.eval()
     outputs = []
     for e in range(epoch):
-        z = torch.autograd.Variable(torch.FloatTensor(numpy.random.normal(0, 1, (batch, 100))))
+        z = torch.autograd.Variable(torch.FloatTensor(numpy.random.normal(0, 1, (batch, 128))))
         outputs.append(generator(z).detach().cpu().numpy())
     outputs = numpy.concatenate(outputs, axis=0)
     numpy.save(fullPath, outputs)
@@ -203,7 +175,10 @@ if __name__ == '__main__':
         if faultType == 0:
             continue
         dataset = Dataset1D.SDHandler([singleFaultData])
-        train(dataset, epochs=10000, inspectionPath='./result/wgangp/inspection/' + str(faultType),
-              inspectionInterval=5000, modelPath='./result/wgangp/model/' + str(faultType), modelInterval=5000)
-        sample(localModel='./result/wgangp/model/' + str(faultType) + '/gen_10000.pkl', batch=50, epoch=10,
-               outputPath='./result/wgangp/sample/' + str(faultType))
+
+        epoch = 10000
+        train(dataset, epochs=epoch, inspectionPath='./result/wgangp/inspection/' + str(faultType),
+              inspectionInterval=5000, modelPath='./result/wgangp/model/' + str(faultType), modelInterval=2000)
+
+        sample(localModel='./result/wgangp/model/{}/gen_{}.pkl'.format(faultType, epoch), batch=50, epoch=10,
+               outputPath='./result/wgangp/sample/{}'.format(faultType))
