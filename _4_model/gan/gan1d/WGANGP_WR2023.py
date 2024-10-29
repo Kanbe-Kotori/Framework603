@@ -74,10 +74,10 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
     optimizer_D = torch.optim.Adam(discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
 
     def computeGP(D, real_samples, fake_samples):
-        alpha = torch.cuda.FloatTensor(numpy.random.random((real_samples.size(0), 1, 1)))
+        alpha = torch.rand(real_samples.size(0), 1, 1).cuda()
         interpolates = (alpha * real_samples + ((1 - alpha) * fake_samples)).requires_grad_(True)
         d_interpolates = D(interpolates)
-        fake = torch.autograd.Variable(torch.cuda.FloatTensor(real_samples.shape[0], 1).fill_(1.0), requires_grad=False)
+        fake = torch.ones(real_samples.size(0), 1, requires_grad=False).cuda()
         gradients = torch.autograd.grad(
             outputs=d_interpolates,
             inputs=interpolates,
@@ -100,7 +100,7 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
             if GPU:
                 (dataR, label) = (dataR.cuda(), label.cuda())
 
-            z = torch.FloatTensor(numpy.random.normal(0, 1, (dataR.shape[0], 128))).cuda()
+            z = torch.randn(dataR.shape[0], 128).cuda()
             # ---------------------
             #  Train Discriminator
             # ---------------------
@@ -162,8 +162,8 @@ def sample(localModel: str, batch: int, epoch: int, outputPath: str):
     generator.eval()
     outputs = []
     for e in range(epoch):
-        z = torch.autograd.Variable(torch.FloatTensor(numpy.random.normal(0, 1, (batch, 128))))
-        outputs.append(generator(z).detach().cpu().numpy())
+        z = torch.randn(batch, 128)
+        outputs.append(generator(z).detach().numpy())
     outputs = numpy.concatenate(outputs, axis=0)
     numpy.save(fullPath, outputs)
 
