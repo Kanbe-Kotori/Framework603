@@ -105,6 +105,7 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
             #  Train Discriminator
             # ---------------------
             if i % 2 == 0:
+                discriminator.train()
                 optimizer_D.zero_grad()
 
                 dataG = generator(z)
@@ -118,12 +119,13 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
                 lossD.backward()
                 optimizer_D.step()
 
-                optimizer_G.zero_grad()
-
             # -----------------
             #  Train Generator
             # -----------------
             if i % 1 == 0:
+                generator.train()
+                optimizer_G.zero_grad()
+
                 dataG = generator(z)
                 predG = discriminator(dataG)
                 lossG = -torch.mean(predG)
@@ -180,5 +182,6 @@ if __name__ == '__main__':
         train(dataset, epochs=epoch, inspectionPath='./result/wgangp/inspection/' + str(faultType),
               inspectionInterval=5000, modelPath='./result/wgangp/model/' + str(faultType), modelInterval=2000)
 
-        sample(localModel='./result/wgangp/model/{}/gen_{}.pkl'.format(faultType, epoch), batch=50, epoch=10,
-               outputPath='./result/wgangp/sample/{}'.format(faultType))
+        for idx in range(1, 6):
+            sample(localModel='./result/wgangp/model/{}/gen_{}.pkl'.format(faultType, idx * (epoch//5)), batch=50, epoch=10,
+                   outputPath='./result/wgangp/sample_{}/{}'.format(idx, faultType))
