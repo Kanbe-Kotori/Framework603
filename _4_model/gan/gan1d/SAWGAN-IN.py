@@ -22,7 +22,7 @@ class SelfAttention(nn.Module):
         B, C, L = x.size()
         query = self.query(x).view(B, -1, L).permute(0, 2, 1)
         key = self.key(x).view(B, -1, L)
-        attention = torch.bmm(query, key)
+        attention = torch.bmm(query, key) / (C ** 0.5)
         attention = F.softmax(attention, dim=-1)
 
         value = self.value(x).view(B, -1, L)
@@ -34,9 +34,10 @@ class SelfAttention(nn.Module):
 
 
 class Generator(nn.Module):
-    def __init__(self, noiseDim=100, outChannel=18, length=128):
+    def __init__(self, noiseDim=128, outChannel=18, length=128):
         super(Generator, self).__init__()
-        self.fc = nn.Linear(noiseDim, 256 * (length // 16))
+        self.fc = nn.Linear(noiseDim, 256 * length // 16)
+
         self.conv = nn.Sequential(
             nn.Upsample(scale_factor=2),
             nn.Conv1d(256, 128, kernel_size=3, stride=1, padding=1),
@@ -53,43 +54,38 @@ class Generator(nn.Module):
             nn.ReLU(),
             nn.Upsample(scale_factor=2),
             nn.Conv1d(32, outChannel, kernel_size=3, stride=1, padding=1),
-            # nn.Tanh()
+            nn.Tanh()
         )
 
     def forward(self, z):
         x = self.fc(z).view(z.size(0), 256, -1)
         x = self.conv(x)
-        return torch.clamp(x, -1, 1)
+        return x
 
 
 class Discriminator(nn.Module):
-    def __init__(self, inChannels=18, length=128):
+    def __init__(self):
         super(Discriminator, self).__init__()
-        self.conv = nn.Sequential(
-            nn.Conv1d(inChannels, 32, kernel_size=4, stride=2, padding=1),
+        self.fc = nn.Sequential(
+            nn.Linear(18 * 128, 512),
             nn.LeakyReLU(0.2),
-            SelfAttention(32),
-            nn.Conv1d(32, 64, kernel_size=4, stride=2, padding=1),
-            nn.InstanceNorm1d(64),
+            nn.Dropout(0.2),
+            nn.Linear(512, 256),
             nn.LeakyReLU(0.2),
-            nn.Conv1d(64, 128, kernel_size=4, stride=2, padding=1),
-            nn.InstanceNorm1d(128),
+            nn.Dropout(0.2),
+            nn.Linear(256, 128),
             nn.LeakyReLU(0.2),
-            nn.Conv1d(128, 256, kernel_size=4, stride=2, padding=1),
-            nn.InstanceNorm1d(256),
-            nn.LeakyReLU(0.2),
+            nn.Linear(128, 1),
         )
 
-        self.fc = nn.Linear(256 * length // 16, 1)
-
     def forward(self, x):
-        x = self.conv(x)
         x = x.view(x.size(0), -1)
-        return self.fc(x)
+        x = self.fc(x)
+        return x
 
 
-def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: str = '', inspectionInterval: int = 4000,
-          modelPath: str = '', modelInterval: int = 20000):
+def train(dataset: Dataset1D.Dataset1D, epochs: int = 10000, inspectionPath: str = '', inspectionInterval: int = 4000,
+          modelPath: str = '', modelInterval: int = 2000):
     dataLoader = dataset.getLoader(50)
     lambda_gp = 10
 
@@ -101,8 +97,8 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
         generator.cuda()
         discriminator.cuda()
 
-    optimizer_G = torch.optim.Adam(generator.parameters(), lr=0.0002, betas=(0.5, 0.999))
-    optimizer_D = torch.optim.Adam(discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
+    optimizer_G = torch.optim.Adam(generator.parameters(), lr=0.0001, betas=(0.5, 0.999))
+    optimizer_D = torch.optim.Adam(discriminator.parameters(), lr=0.0001, betas=(0.5, 0.999))
 
     def compute_gradient_penalty(D, real_samples, fake_samples):
         alpha = torch.cuda.FloatTensor(numpy.random.random((real_samples.size(0), 1, 1)))
@@ -130,22 +126,24 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
         for i, (dataR, label) in enumerate(dataLoader):
             if GPU:
                 (dataR, label) = (dataR.cuda(), label.cuda())
+
+            z = torch.randn(dataR.shape[0], 128).cuda()
+
             # ---------------------
             #  Train Discriminator
             # ---------------------
-            optimizer_D.zero_grad()
+            if i % 2 == 0:
+                optimizer_D.zero_grad()
+                dataG = generator(z)
+                predG = discriminator(dataG)
+                predR = discriminator(dataR)
 
-            z = torch.autograd.Variable(torch.cuda.FloatTensor(numpy.random.normal(0, 1, (dataR.shape[0], 100))))
-            dataG = generator(z)
-            predG = discriminator(dataG)
-            predR = discriminator(dataR)
+                lossGP = compute_gradient_penalty(discriminator, dataR.data, dataG.data)
+                lossDW = -torch.mean(predR) + torch.mean(predG)
+                lossD = lossDW + lambda_gp * lossGP
 
-            lossGP = compute_gradient_penalty(discriminator, dataR.data, dataG.data)
-            lossDW = -torch.mean(predR) + torch.mean(predG)
-            lossD = lossDW + lambda_gp * lossGP
-
-            lossD.backward()
-            optimizer_D.step()
+                lossD.backward()
+                optimizer_D.step()
 
             # -----------------
             #  Train Generator
@@ -164,7 +162,7 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
                         Wave.multiSensor(dataG[k, :, :], inspectionPath, fileName)
                 batches_done += 1
 
-            if i == 0 and epoch % 5 == 0:
+            if i == 0 and epoch % 50 == 0:
                 print(
                     "[Epoch %d/%d] [D loss: %.3f+%.3f] [G loss: %.3f]"
                     % (epoch, epochs, lossDW.item(), lossGP.item() * lambda_gp, lossG.item())
@@ -190,7 +188,7 @@ def sample(localModel: str, batch: int, epoch: int, outputPath: str):
     generator.eval()
     outputs = []
     for e in range(epoch):
-        z = torch.autograd.Variable(torch.FloatTensor(numpy.random.normal(0, 1, (batch, 100))))
+        z = torch.autograd.Variable(torch.FloatTensor(numpy.random.normal(0, 1, (batch, 128))))
         outputs.append(generator(z).detach().cpu().numpy())
     outputs = numpy.concatenate(outputs, axis=0)
     numpy.save(fullPath, outputs)
@@ -203,7 +201,11 @@ if __name__ == '__main__':
         if faultType == 0:
             continue
         dataset = Dataset1D.SDHandler([singleFaultData])
-        train(dataset, epochs=10000, inspectionPath='./result/sawgan_in/inspection/' + str(faultType),
-              inspectionInterval=5000, modelPath='./result/sawgan_in/model/' + str(faultType), modelInterval=10000)
-        sample(localModel='./result/sawgan_in/model/' + str(faultType) + '/gen_10000.pkl', batch=50, epoch=10,
-               outputPath='./result/sawgan_in/sample/' + str(faultType))
+
+        epoch = 50000
+        train(dataset, epochs=epoch, inspectionPath='./result/sawgan_in/inspection/' + str(faultType),
+              inspectionInterval=5000, modelPath='./result/sawgan_in/model/' + str(faultType), modelInterval=epoch//5)
+
+        for idx in range(1, 6):
+            sample(localModel='./result/sawgan_in/model/{}/gen_{}.pkl'.format(faultType, epoch//5 * idx), batch=50, epoch=10,
+                   outputPath='./result/sawgan_in/sample_{}/{}'.format(idx, faultType))
