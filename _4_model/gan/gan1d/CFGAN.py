@@ -254,15 +254,17 @@ def sample(trainDataset: Dataset1D.Dataset1D, encoderPath: str, generatorPath: s
 if __name__ == '__main__':
     trainData, evalData, testData = GenDataset.genWR2023DatasetRand()
     dataset = Dataset1D.SDHandler([d for d in trainData if d.label != 0])
-    train(dataset, inspectionPath='./result/CFGAN/inspection', modelPath='./result/CFGAN/model')
 
-    # sample(dataset, './result/CFGAN/model/enc_100000.pkl', './result/CFGAN/model/gen_100000.pkl', 500,
-    #        './result/CFGAN/sample')
-    for epoch in range(1, 6):
-        sample(
-            dataset,
-            './result/CFGAN/model/enc_{}.pkl'.format(20000 * epoch),
-            './result/CFGAN/model/gen_{}.pkl'.format(20000 * epoch),
-            500,
-            './result/CFGAN/sample_{}'.format(epoch)
-        )
+    p = 100000
+    m = 20000
+    train(dataset, inspectionPath='./result/CFGAN/inspection', modelPath='./result/CFGAN/model', P=p, modelInterval=m)
+    sample(dataset, './result/CFGAN/model/enc_{}.pkl'.format(p), './result/CFGAN/model/gen_{}.pkl'.format(p), 500,
+           './result/CFGAN/sample')
+    # for epoch in range(1, 6):
+    #     sample(
+    #         dataset,
+    #         './result/CFGAN/model/enc_{}.pkl'.format(m * epoch),
+    #         './result/CFGAN/model/gen_{}.pkl'.format(m * epoch),
+    #         500,
+    #         './result/CFGAN/sample_{}'.format(epoch)
+    #     )

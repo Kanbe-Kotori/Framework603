@@ -108,7 +108,7 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
                 discriminator.train()
                 optimizer_D.zero_grad()
 
-                dataG = generator(z)
+                dataG = generator(z).detach()
 
                 predR = discriminator(dataR)
                 predG = discriminator(dataG)

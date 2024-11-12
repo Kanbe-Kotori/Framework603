@@ -26,7 +26,7 @@ class ASA(nn.Module):
 
         ASA = F.adaptive_avg_pool1d(QSA, QSA.size(-1))
         MSA = F.adaptive_max_pool1d(KSA, KSA.size(-1))
-        ScoreSA = F.softmax(torch.exp(ASA * MSA), dim=-1)
+        ScoreSA = F.softmax(ASA * MSA, dim=-1)
 
         attention_map = ScoreSA * VSA
         attention_map = attention_map.permute(0, 2, 1)

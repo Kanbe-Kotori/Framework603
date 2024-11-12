@@ -14,7 +14,7 @@ def execute(realDataset, genDataset, clsModelClass: Type[nn.Module], trainEpoch,
     for _ in range(testTimes):
         trainAcc, trainCM = Acc.execute(genDataset, realDataset, clsModelClass(), trainEpoch, batchSize, lr, faultType)
         testAcc, testCM = Acc.execute(realDataset, genDataset, clsModelClass(), trainEpoch, batchSize, lr, faultType)
-        # print("{:.2f}\t{:.2f}".format(100*train, 100*test))
+        print("{:.2f}\t{:.2f}".format(100*trainAcc, 100*testAcc))
         ganTrain += trainAcc
         ganTest += testAcc
         matrixTrain += trainCM
