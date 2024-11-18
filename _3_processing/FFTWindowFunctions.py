@@ -23,7 +23,7 @@ def HammingWindow(wData: WindowedSensorData, alpha: float = 25 / 46) -> Windowed
 
 def BlackmanWindow(wData: WindowedSensorData, alpha: float = 0.16) -> WindowedSensorData:
     """
-    Multiply each small segments from WindowedSensorData with a Hamming window.
+    Multiply each small segments from WindowedSensorData with a Blackman window.
     This method will alter the values of input data.
 
     :param wData: a WindowedSensorData object.
@@ -46,7 +46,7 @@ def BlackmanWindow(wData: WindowedSensorData, alpha: float = 0.16) -> WindowedSe
 
 def flapTopWindow(wData: WindowedSensorData) -> WindowedSensorData:
     """
-    Multiply each small segments from WindowedSensorData with a Hamming window.
+    Multiply each small segments from WindowedSensorData with a flap top window.
     This method will alter the values of input data.
     Parameters are copied from https://www.mathworks.com/help/signal/ref/flattopwin.html.
 
