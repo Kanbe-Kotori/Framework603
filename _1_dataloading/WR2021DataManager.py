@@ -159,27 +159,38 @@ if __name__ == '__main__':
     #     # Print rest number of sensors
     #     print(raw.numChannel)
 
-    # Print adjacency matrix
-    # print(getAdjMatrix())
+    # Render the adjacency matrix
+    import matplotlib.pyplot as plt
+    import seaborn as sb
+    priorMatrix = getAdjMatrix()
+    print(priorMatrix)
+    sb.set(rc={"font.sans-serif": 'Times New Roman'})
+    sb.set(rc={"font.size": 12})
+    plt.figure(figsize=[10, 8])
+    cm = sb.heatmap(priorMatrix, annot=True, fmt=".2f", cmap='Blues', vmin=0, vmax=1)
+    cm.collections[0].colorbar.ax.tick_params(labelsize=24)
+    plt.xticks(fontsize=24)
+    plt.yticks(fontsize=24)
+    plt.savefig('./vis/prior.png')
 
     # Render wave imgs
-    import _7_visualization.WaveformVisualization as W
-    data = serialize(labeledFault(0)[0])
-    # data = N.rangeNormAuto(data, rangeMin=-1, rangeMax=1)
-
-    sensorGroups = [[0, 8, 4], [1, 9, 5], [2, 10, 6], [3, 11, 7], [12, 13, 14], [15, 16, 17]]
-    for pos in numpy.arange(2000, 22000, 2000):
-        for sensers in sensorGroups:
-            slicedData = data.data[sensers, pos:pos+501]
-            minVal = numpy.min(slicedData, 1, keepdims=True)
-            maxVal = numpy.max(slicedData, 1, keepdims=True)
-            slicedData = 2 * (slicedData - minVal) / (maxVal - minVal) - 1
-
-            color = ['orange', 'green', 'violet'] if sensers[0] < 12 else ['red', 'gold', 'blue']
-            legend = ['Velocity', 'Motor torque', 'Encoder pulse']
-            if sensers[0] == 12:
-                legend = ['Acceleration X', 'Acceleration Y', 'Acceleration Z']
-            if sensers[0] == 15:
-                legend = ['Angular velocity X', 'Angular velocity Y', 'Angular velocity Z']
-
-            W.multiSensor3D(slicedData, './vis/{}'.format(pos), str(sensers), colorList=color, sensorNames=legend)
+    # import _7_visualization.WaveformVisualization as W
+    # data = serialize(labeledFault(0)[0])
+    # # data = N.rangeNormAuto(data, rangeMin=-1, rangeMax=1)
+    #
+    # sensorGroups = [[0, 8, 4], [1, 9, 5], [2, 10, 6], [3, 11, 7], [12, 13, 14], [15, 16, 17]]
+    # for pos in numpy.arange(2000, 22000, 2000):
+    #     for sensers in sensorGroups:
+    #         slicedData = data.data[sensers, pos:pos+501]
+    #         minVal = numpy.min(slicedData, 1, keepdims=True)
+    #         maxVal = numpy.max(slicedData, 1, keepdims=True)
+    #         slicedData = 2 * (slicedData - minVal) / (maxVal - minVal) - 1
+    #
+    #         color = ['orange', 'green', 'violet'] if sensers[0] < 12 else ['red', 'gold', 'blue']
+    #         legend = ['Velocity', 'Motor torque', 'Encoder pulse']
+    #         if sensers[0] == 12:
+    #             legend = ['Acceleration X', 'Acceleration Y', 'Acceleration Z']
+    #         if sensers[0] == 15:
+    #             legend = ['Angular velocity X', 'Angular velocity Y', 'Angular velocity Z']
+    #
+    #         W.multiSensor3D(slicedData, './vis/{}'.format(pos), str(sensers), colorList=color, sensorNames=legend)
