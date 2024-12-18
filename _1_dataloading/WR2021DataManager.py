@@ -162,12 +162,15 @@ if __name__ == '__main__':
     # Render the adjacency matrix
     import matplotlib.pyplot as plt
     import seaborn as sb
-    priorMatrix = getAdjMatrix()
+    import _2_preprocessing.GraphUtils as G
+    priorMatrix = G.degreeNorm2(getAdjMatrix())
+    noiseMatrix = G.degreeNorm2(numpy.eye(18) + G.genRandomGraph(18, prob=0.25))
+    # priorMatrix = 0.6 * priorMatrix + 0.4 * noiseMatrix
     print(priorMatrix)
     sb.set(rc={"font.sans-serif": 'Times New Roman'})
     sb.set(rc={"font.size": 12})
     plt.figure(figsize=[10, 8])
-    cm = sb.heatmap(priorMatrix, annot=True, fmt=".2f", cmap='Blues', vmin=0, vmax=1)
+    cm = sb.heatmap(priorMatrix, annot=True, fmt=".2f", cmap='Blues', vmin=0, vmax=.3)
     cm.collections[0].colorbar.ax.tick_params(labelsize=24)
     plt.xticks(fontsize=24)
     plt.yticks(fontsize=24)
