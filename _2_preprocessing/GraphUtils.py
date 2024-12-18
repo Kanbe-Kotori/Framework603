@@ -19,6 +19,17 @@ def degreeNorm(adjMatrix: ndarray) -> ndarray:
     return normalized_adj_matrix
 
 
+def degreeNorm2(adjMatrix: ndarray) -> ndarray:
+    assert len(adjMatrix.shape) == 2
+    assert adjMatrix.shape[0] == adjMatrix.shape[1]
+
+    degrees = numpy.sum(adjMatrix, axis=1)
+    degreeMatrix = numpy.diag(degrees)
+    degreeMatrixInvSqrt = numpy.linalg.inv(numpy.sqrt(degreeMatrix))
+    normalized_adj_matrix = degreeMatrixInvSqrt @ adjMatrix @ degreeMatrixInvSqrt
+    return normalized_adj_matrix
+
+
 def matrixToIndex(adjMatrix: ndarray, weight=False):
     row, col = numpy.nonzero(adjMatrix)
     edge_index = numpy.vstack((row, col))
