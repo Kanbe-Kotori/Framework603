@@ -130,4 +130,4 @@ if __name__ == '__main__':
     for npz_file in npz_files:
         file_path = os.path.join(path, npz_file)
         arrayData = numpy.load(file_path)
-        plotMatrixPoint2D(arrayData['mat'], arrayData['labels'], False, fileName=npz_file[0])
+        plotMatrixPoint2D(arrayData['mat'], arrayData['labels'], False, fileName=npz_file.replace('.npz', ''))
