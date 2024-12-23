@@ -91,7 +91,7 @@ def labeledFault(labelType: Union[int, List[int]]) -> List[WRDataStructure]:
     Read all data with one certain type of fault into memory.
 
     :param labelType: type of fault, 0-5 (0 for baseline), both single int and list accepted.
-    :return: list of WRDataStructure (actually 2 files in total)
+    :return: list of WRDataStructure
     """
     if type(labelType) is int:
         labelType = [labelType]
