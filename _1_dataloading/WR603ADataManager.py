@@ -72,6 +72,10 @@ def readFile(fileName: str) -> WR603DataStructure:
     for i in range(18):
         robot603data.dictData[robot603data.sensors[i]] = fullData['data'][:, i]
 
+    # The data acquisition cables of i3 and i4 are reversed and need to be multiplied by -1
+    for sensor in ['i3', 'i4']:
+        robot603data.dictData[sensor] *= -1
+
     return robot603data
 
 

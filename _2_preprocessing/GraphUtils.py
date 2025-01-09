@@ -10,6 +10,11 @@ def genRandomGraph(numNode, prob):
 
 
 def degreeNorm(adjMatrix: ndarray) -> ndarray:
+    """
+    Left normalization.
+    :param adjMatrix: the adjacency matrix
+    :return: normalized matrix
+    """
     assert len(adjMatrix.shape) == 2
     assert adjMatrix.shape[0] == adjMatrix.shape[1]
 
@@ -20,6 +25,11 @@ def degreeNorm(adjMatrix: ndarray) -> ndarray:
 
 
 def degreeNorm2(adjMatrix: ndarray) -> ndarray:
+    """
+    Common degree normalization.
+    :param adjMatrix: the adjacency matrix
+    :return: normalized matrix
+    """
     assert len(adjMatrix.shape) == 2
     assert adjMatrix.shape[0] == adjMatrix.shape[1]
 
