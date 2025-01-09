@@ -95,11 +95,10 @@ class STGCNBlock(nn.Module):
 
 class STGCNeXt(nn.Module):
 
-    def __init__(self, numNode, inChannel, numClass, matrix, device=0):
+    def __init__(self, numNode, inChannel, numClass, matrix, device=0, length=100):
         super(STGCNeXt, self).__init__()
         self.matrix = torch.tensor(matrix, dtype=torch.float, requires_grad=False).cuda(device)
 
-        length = 100
         self.conv1 = nn.Sequential(
             nn.Conv2d(inChannel, 16, (1, 3), padding=(0, 1)),
             nn.BatchNorm2d(16),
