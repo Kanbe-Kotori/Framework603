@@ -65,6 +65,7 @@ def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yCol
     table = plt.table(cellText=strData, rowLabels=yLabels, colLabels=xTicks, loc='bottom')
     # Adjust height of table by scale.
     table.scale(1, 7.5)
+    table.auto_set_font_size(False)
     for key, cell in table.get_celld().items():
         cell.set_linewidth(2)
         cell.set_text_props(ha='center', va='center', fontsize=40)
