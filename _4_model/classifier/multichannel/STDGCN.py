@@ -97,6 +97,45 @@ class STDGCN(nn.Module):
         return z
 
 
+class STDGCN_RNN(nn.Module):
+
+    def __init__(self, numNode, inChannel, numClass, matrix, length=128):
+        super(STDGCN_RNN, self).__init__()
+        self.matrix = torch.tensor(matrix, dtype=torch.float, requires_grad=False).cuda()
+
+        self.block1 = STGCNBlock(inChannel, 32, 32, numNode)
+        self.block2 = STGCNBlock(32, 64, 64, numNode)
+        self.block3 = nn.LSTM(input_size=18*64, hidden_size=64, num_layers=1, bidirectional=True, batch_first=True)
+
+        self.fc = nn.Sequential(
+            nn.Linear(128, 64),
+            nn.BatchNorm1d(length),
+        )
+        self.pooling = lambda x, dim: torch.mean(x, dim)
+        self.output = nn.Linear(64, numClass)
+
+    def forward(self, x):
+        """
+        :param x: [Batch, Node, Length, Diff]
+        :return: numClass
+        """
+        z = self.latent(x)
+        return self.output(z)
+
+    def latent(self, x):
+        """
+        :param x: [Batch, Node, Length, Diff]
+        :return: feature before output layer.
+        """
+        x = self.block1(x, self.matrix)
+        x = self.block2(x, self.matrix)
+        x = x.permute([0, 2, 3, 1]).reshape([x.shape[0], -1, 18 * 64])
+        x, _ = self.block3(x)
+        x = self.fc(x)
+        z = self.pooling(x, dim=1)
+        return z
+
+
 if __name__ == '__main__':
     import _1_dataloading.WR2021DataManager as WR2021
     import _2_preprocessing.Normalization as N
