@@ -1,7 +1,7 @@
 import random
 import torch
 import torch.utils.data as data
-import Dataset1D
+import _3_processing.dataset.Dataset1D as Dataset1D
 from numpy import ndarray
 from GenericDataStructures import WindowedSensorData, DiffedSensorData
 from typing import List, Tuple, Union
@@ -98,23 +98,23 @@ class SDHandler(Dataset1DWithMetadata):
     Use sensor data to generate the dataset of 1d signal.
     """
 
-    def __init__(self, listData: List[Union[WindowedSensorData, DiffedSensorData]], metaData: ndarray):
+    def __init__(self, sensorData: Union[WindowedSensorData, DiffedSensorData], metaData: ndarray):
         """
         Constructor of the dataset with metadata.
 
-        :param listData: output of MovingWindow.py
+        :param sensorData: output of MovingWindow.py
         :param metaData: metaData of the dataset
         """
         super().__init__()
-        assert len(listData) == metaData.shape[0]
+        assert len(sensorData.data) == metaData.shape[0], \
+            'The length of data ({}) must equal to the length of metadata ({})'.format(len(sensorData.data), metaData.shape[0])
 
-        for index, sData in enumerate(listData):
-            for oneData in sData.data:
-                self.listData.append((
-                    torch.tensor(oneData, dtype=torch.float),
-                    sData.label,
-                    torch.tensor(metaData[index], dtype=torch.float)
-                ))
+        for index, oneData in enumerate(sensorData.data):
+            self.listData.append((
+                torch.tensor(oneData, dtype=torch.float),
+                sensorData.label,
+                torch.tensor(metaData[index], dtype=torch.float)
+            ))
 
 
 class Dataset1DHandler(Dataset1DWithMetadata):

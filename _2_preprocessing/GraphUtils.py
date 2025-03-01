@@ -40,6 +40,24 @@ def degreeNorm2(adjMatrix: ndarray) -> ndarray:
     return normalized_adj_matrix
 
 
+def degreeNormAll(adjMatrix: ndarray) -> ndarray:
+    """
+    Left normalization.
+    :param adjMatrix: the adjacency matrix
+    :return: normalized matrix
+    """
+    assert len(adjMatrix.shape) == 3
+    assert adjMatrix.shape[1] == adjMatrix.shape[2]
+
+    degrees = numpy.sum(adjMatrix, axis=-1)  # Shape: [B, N]
+    degrees[degrees == 0] = 1
+
+    invDegreeMatrix = numpy.expand_dims(1.0 / degrees, axis=-1)  # Shape: [B, N, 1]
+    normalized_adj_batch = invDegreeMatrix * adjMatrix  # Broadcast multiplication (element-wise)
+
+    return normalized_adj_batch
+
+
 def matrixToIndex(adjMatrix: ndarray, weight=False):
     row, col = numpy.nonzero(adjMatrix)
     edge_index = numpy.vstack((row, col))
