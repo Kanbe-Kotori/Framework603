@@ -4,7 +4,7 @@ import re
 from openai import OpenAI
 from numpy import ndarray
 
-with open('key_doubao.txt', 'r', encoding='utf-8') as file:
+with open('key_silicon.txt', 'r', encoding='utf-8') as file:
     key = file.read()
 
 kimi = OpenAI(
@@ -12,7 +12,7 @@ kimi = OpenAI(
     base_url="https://api.moonshot.cn/v1",
 )
 
-aliyun = OpenAI(
+qwen = OpenAI(
     api_key=key,
     base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
 )
@@ -20,6 +20,16 @@ aliyun = OpenAI(
 doubao = OpenAI(
     api_key=key,
     base_url="https://ark.cn-beijing.volces.com/api/v3",
+)
+
+deepseek_silicon = OpenAI(
+    api_key=key,
+    base_url="https://api.siliconflow.cn/v1",
+)
+
+deepseek_aliyun = OpenAI(
+    api_key=key,
+    base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
 )
 
 prompting = \
@@ -48,8 +58,43 @@ Diagonal Wheel Correlations: The wheels on opposite corners of the robot (e.g., 
 Wheel Speed, Voltage, and Current Dependencies: Each wheel's speed (v1, v2, v3, v4) is directly related to the voltage (u1, u2, u3, u4) and current (i1, i2, i3, i4) applied to the motor. Therefore, these variables within each wheel should show strong internal correlations.
 Independent Drive for Each Wheel: The four wheels are independently driven, meaning that the voltage, current, and speed of one wheel (e.g., v1, u1, i1) should not have a direct correlation with the different types of sensors (voltage, current, or speed) on other wheels. For example, the speed (v1) of one wheel should not be directly correlated with the voltage (u2) or current (i2) of another wheel. Therefore, there should be no significant edges between the different types of sensors across distinct wheels (e.g., no edge between v1 and u2, or between i1 and v3).
 Relationship Between Wheel Speeds and Robot's IMU data: The four wheel speeds (v1, v2, v3, v4) influence the robot's acceleration along the x (ax) and y (ay) axes, and angular velocity around the z-axis (wz) according to Mecanum drive kinematics. Therefore, there is an expected dependency between wheel speeds and these sensors.
+
 Final Output:
 Only output a single line containing the list of edges in the graph, without any explanations or additional commentary.
+Format: [(v1, v1), ...]
+"""
+
+
+promptingV2 = \
+"""
+You are a robotics engineer diagnosing faults from operational data of a Mecanum-wheeled robot. The data includes 18 channels:
+
+Wheel Speeds: v1, v2, v3, v4
+Wheel Voltages: u1, u2, u3, u4
+Wheel Currents: i1, i2, i3, i4
+Accelerations: ax, ay, az
+Angular Velocities: wx, wy, wz
+
+Task: Generate an undirected edge connection graph based on:
+Prior Knowledge of Mecanum-wheeled robots and their physical relationships.
+Pearson Correlation Matrix quantifying statistical relationships.
+
+Graph Requirements:
+Each channel is a node.
+Include self-loops (e.g., (v1, v1)).
+Use a fusion strategy that combines prior knowledge and Pearson correlation for edge creation.
+High correlation alone (close to +1 or -1) does not guarantee an edge. Physical behavior must also align.
+The graph should remain sparse, including only significant relationships.
+
+Prior Knowledge:
+Diagonal Wheel Correlations: Opposite wheels (e.g., v1 and v3, v2 and v4) are highly correlated due to the nature of Mecanum-wheels, but neighboring wheels are sometimes correlated as well (e.g., v1 and v2, v1 and v4).
+Wheel Speed, Voltage, and Current Dependencies: Speeds (v1, v2, v3, v4) are directly related to their corresponding voltages (u1, u2, u3, u4) and currents (i1, i2, i3, i4).
+Independent Drive: No direct correlation between sensors across different wheels (e.g., no correlation between v1 and u2, or i1 and v3).
+Wheel Speeds & IMU Data: Wheel speeds influence accelerations (ax, ay) and angular velocity (wz), creating expected dependencies.
+
+Output:
+Only output a single line containing the list of edges in the graph, without any explanations or additional commentary.
+Format(As an example only, some edges may not be present): [(v1, v1), (v1, v2), ...]
 """
 
 
@@ -103,28 +148,23 @@ def chat_kimi(pearson: str):
     return '[(v1, v1),' + completion.choices[0].message.content
 
 
-def chat_aliyun(pearson: str):
-    completion = aliyun.chat.completions.create(
+def chat_qwen(pearson: str):
+    completion = qwen.chat.completions.create(
         model="qwen2.5-3b-instruct",
         max_tokens=4096,
         messages=[
             {
                 "role": "system",
-                "content": prompting
+                "content": promptingV2
             },
             {
                 "role": "user",
                 "content": "The Pearson coefficient matrix is: {}".format(pearson)
-            },
-            {
-                "role": "assistant",
-                "content": "[(v1, v1),",
-                "partial": True
-            },
+            }
         ],
         # temperature=0.3,
     )
-    return "[(v1, v1)," + completion.choices[0].message.content
+    return completion.choices[0].message.content
 
 
 def chat_doubao(pearson: str):
@@ -151,6 +191,26 @@ def chat_doubao(pearson: str):
     return "[(v1, v1)," + completion.choices[0].message.content
 
 
+def chat_deepseek(pearson: str):
+    completion = deepseek_silicon.chat.completions.create(
+        model="deepseek-ai/DeepSeek-V3",
+        max_tokens=4096,
+        messages=[
+            {
+                "role": "system",
+                "content": promptingV2
+            },
+            {
+                "role": "user",
+                "content": "The Pearson coefficient matrix is: {}".format(pearson)
+            }
+        ],
+        # temperature=0.3,
+    )
+    # return "[(v1, v1)," + completion.choices[0].message.content
+    return completion.choices[0].message.content
+
+
 if __name__ == '__main__':
     import _1_dataloading.WR603ADataManager as WR603A
     import _2_preprocessing.Normalization as N
@@ -165,7 +225,10 @@ if __name__ == '__main__':
     testSamples = [MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
 
     for samples in trainSamples:
-        filePath = './llm_output/prior/train_{}.txt'.format(samples.label)
+        filePath = './llm_output/silicon_deepseekv3/prior'
+        if not os.path.exists(filePath):
+            os.makedirs(filePath)
+        fileName = filePath + '/train_{}.txt'.format(samples.label)
         for idx, data in enumerate(samples.data):
             try:
                 print('requesting label {} idx {}...'.format(samples.label, idx))
@@ -173,19 +236,17 @@ if __name__ == '__main__':
                 pStr = pearson2str(pearson)
                 print('chat input: ')
                 print(pStr)
-                output = chat_doubao(pStr)
-                if output[-1] != ']':
-                    output = 'EXCEPTION: output not end with ]'
+                output = chat_deepseek(pStr)
                 print('chat output: ')
                 print(output)
-                with open(filePath, 'a', encoding='utf-8') as file:
+                with open(fileName, 'a', encoding='utf-8') as file:
                     file.write('{}:\n'.format(idx))
                     file.write(output + '\n')
             except Exception as e:
                 output = 'EXCEPTION: {}'.format(e)
                 print('chat output: ')
                 print(output)
-                with open(filePath, 'a', encoding='utf-8') as file:
+                with open(fileName, 'a', encoding='utf-8') as file:
                     file.write('{}:\n'.format(idx))
                     file.write(output + '\n')
                 continue

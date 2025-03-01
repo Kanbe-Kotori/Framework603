@@ -47,6 +47,8 @@ def readTxt(_filePath):
             if len(lines) < i:
                 raise ValueError(f"Missing adjacency list after index {currIdx}")
             adjStr = lines[i + 1].strip()
+            if 'Error' in adjStr:
+                raise ValueError(f"API error in index {currIdx}")
             try:
                 adjList = parseAdj(adjStr)
             except ValueError as e:
