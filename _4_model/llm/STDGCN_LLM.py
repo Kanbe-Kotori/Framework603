@@ -179,43 +179,43 @@ if __name__ == '__main__':
     trainDataLoader = trainDataset.getLoader(64)
     testDataLoader = testDataset.getLoader(64)
 
-    # adjMatrix = G.degreeNorm(WR2021.getAdjMatrix())
-    model = STDGCN_LLM(18, 5, 6)
+    for times in range(10):
+        model = STDGCN_LLM(18, 5, 6)
 
-    costFunc = nn.CrossEntropyLoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.001, weight_decay=5e-4)
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [80, 160, 240], gamma=0.5)
+        costFunc = nn.CrossEntropyLoss()
+        optimizer = torch.optim.Adam(model.parameters(), lr=0.001, weight_decay=5e-4)
+        scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [80, 160, 240], gamma=0.5)
 
-    if GPU:
-        model.cuda()
-        costFunc.cuda()
+        if GPU:
+            model.cuda()
+            costFunc.cuda()
 
-    model.train()
-    for epoch in range(1, 301):
-        correctCount, lossCount = 0, 0
-        for (feature, label, matrix) in trainDataLoader:
+        model.train()
+        for epoch in range(1, 301):
+            correctCount, lossCount = 0, 0
+            for (feature, label, matrix) in trainDataLoader:
+                if GPU:
+                    (feature, label, matrix) = (feature.cuda(), label.cuda(), matrix.cuda())
+                optimizer.zero_grad()
+                modelOutputs = model(feature, matrix)
+                loss = costFunc(modelOutputs, label)
+                loss.backward()
+                optimizer.step()
+                (_, outputType) = torch.max(modelOutputs.data, 1)
+                correctCount += torch.eq(outputType, label).sum().item()
+                lossCount += loss
+            # if epoch % 100 == 0:
+            #     print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(trainDataset)))
+            #     print('loss: {:.3f}'.format(lossCount))
+            scheduler.step()
+
+        model.eval()
+        correctCount = 0
+        for (feature, label, matrix) in testDataLoader:
             if GPU:
                 (feature, label, matrix) = (feature.cuda(), label.cuda(), matrix.cuda())
-            optimizer.zero_grad()
             modelOutputs = model(feature, matrix)
-            loss = costFunc(modelOutputs, label)
-            loss.backward()
-            optimizer.step()
-            (_, outputType) = torch.max(modelOutputs.data, 1)
+            (_, outputType) = torch.max(modelOutputs, 1)
             correctCount += torch.eq(outputType, label).sum().item()
-            lossCount += loss
-        if epoch % 100 == 0:
-            print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(trainDataset)))
-            print('loss: {:.3f}'.format(lossCount))
-        scheduler.step()
-
-    model.eval()
-    correctCount = 0
-    for (feature, label, matrix) in testDataLoader:
-        if GPU:
-            (feature, label, matrix) = (feature.cuda(), label.cuda(), matrix.cuda())
-        modelOutputs = model(feature, matrix)
-        (_, outputType) = torch.max(modelOutputs, 1)
-        correctCount += torch.eq(outputType, label).sum().item()
-    testAcc = correctCount / len(testDataset)
-    print('test correct rate: {:.2f}%'.format(100 * testAcc))
+        testAcc = correctCount / len(testDataset)
+        print('test correct rate: {:.2f}%'.format(100 * testAcc))
