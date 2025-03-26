@@ -12,6 +12,7 @@ def parseAdj(adjStr):
     :param adjStr: adjacency string
     :return: a list of tuples of (node1, node2)
     """
+    adjStr = adjStr.replace("'", "")
     adjacency_list = []
     matches = re.findall(r'\(([^,]+),\s*([^\)]+)\)', adjStr)
     for match in matches:
@@ -26,7 +27,7 @@ def readTxt(_filePath):
     listAllAdj = []
     prevIdx = -1
 
-    with open(_filePath, 'r') as f:
+    with open(_filePath, 'r', encoding='utf-8') as f:
         lines = f.readlines()
 
         i = 0
@@ -54,9 +55,11 @@ def readTxt(_filePath):
             except ValueError as e:
                 raise ValueError(f"Error processing adjacency list in index {currIdx}: {adjStr} \n {e}")
 
-            matrix = np.zeros((18, 18), dtype=int)
+            # matrix = np.zeros((18, 18), dtype=int)
+            matrix = np.eye(18, dtype=int)
             for node1, node2 in adjList:
                 matrix[node1, node2] = 1
+                matrix[node2, node1] = 1
             listAllAdj.append(matrix)
 
             i += 2
@@ -65,7 +68,7 @@ def readTxt(_filePath):
 
 
 if __name__ == "__main__":
-    parentPath = './llm_output/aliyun/no_prior'
+    parentPath = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v1c/no_prior'
     txtFiles = [f for f in os.listdir(parentPath) if f.endswith('.txt')]
 
     for file in txtFiles:
