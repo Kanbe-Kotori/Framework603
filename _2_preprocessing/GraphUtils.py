@@ -1,4 +1,5 @@
 import numpy
+import torch
 from numpy import ndarray
 from torch import tensor
 import networkx as nx
@@ -68,10 +69,36 @@ def matrixToIndex(adjMatrix: ndarray, weight=False):
         return edge_index
 
 
-def tenserToIndex(adjMatrix: tensor, weight=False):
+def tensorToIndex(adjMatrix: tensor, weight=False):
     edge_index = adjMatrix.nonzero(as_tuple=False).t()
     edge_weight = adjMatrix[edge_index[0], edge_index[1]]
     if weight:
         return edge_index, edge_weight
     else:
         return edge_index
+
+
+def tensorToIndices(matrix: tensor, weight=False):
+    B, N, _ = matrix.shape
+    edges = []
+    values = []
+    for bi in range(B):
+        adj_i = matrix[bi]
+        row, col = torch.nonzero(adj_i, as_tuple=True)
+        value = adj_i[row, col]
+
+        offset = bi * N
+        row += offset
+        col += offset
+
+        edge_idx = torch.stack([row, col], dim=0)
+        edges.append(edge_idx)
+        values.append(value)
+
+    edges = torch.cat(edges, dim=1)
+    values = torch.cat(values, dim=0)
+
+    if weight:
+        return edges, values
+    else:
+        return edges

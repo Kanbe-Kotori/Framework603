@@ -118,9 +118,20 @@ class STGATBlock(nn.Module):
         t2 = self.LN(t2)
 
         B, N, L, C = t2.shape
-        t2 = t2.reshape([-1, C])
 
-        s = self.sBlock(t2, edges, values)
+        s = []
+        for l in range(L):
+            t2l = t2[:, :, l, :]
+            t2l = t2l.reshape(B * N, C)
+
+            out = self.sBlock(t2l, edges, values)
+            out = nn.functional.relu(out)
+            out = out.view(B, N, -1)  # [B, N, out_channels]
+            s.append(out)
+        s = torch.stack(s, dim=2)
+
+        # t2 = t2.reshape([-1, C])
+        # s = self.sBlock(t2, edges, values)
         s = s.reshape([B, N, L, -1])
         return s + res.permute(0, 2, 3, 1)
 
@@ -173,7 +184,7 @@ class GSAttnUNet(nn.Module):
             blend_ratio = t[i].item() / 1000
             mixed_matrix = (1 - blend_ratio) * self.matrix + blend_ratio * random_graph
             mixed_matrix = torch.tensor(mixed_matrix, dtype=torch.float, requires_grad=False).cuda()
-            edge, value = G.tenserToIndex(mixed_matrix, True)
+            edge, value = G.tensorToIndex(mixed_matrix, True)
             edges.append(edge)
             values.append(value)
         edges = torch.cat(edges, dim=1)

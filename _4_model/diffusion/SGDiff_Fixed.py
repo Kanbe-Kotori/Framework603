@@ -219,15 +219,26 @@ class STGATBlock(nn.Module):
         t2 = self.LN(t2)
 
         B, N, L, C = t2.shape
-        t2 = t2.reshape([-1, C])
 
-        edge, value = G.tenserToIndex(matrix, True)
+        edge, value = G.tensorToIndex(matrix, True)
         offsets = torch.arange(B).cuda() * N
         offsets = offsets.view(-1, 1, 1)
         edge = edge + offsets
         edge = edge.view(2, -1)
         value = value.repeat(B)
 
+        # s = []
+        # for l in range(L):
+        #     t2l = t2[:, :, l, :]
+        #     t2l = t2l.reshape(B * N, C)
+        #
+        #     out = self.sBlock(t2l, edges, values)
+        #     out = nn.functional.relu(out)
+        #     out = out.view(B, N, -1)  # [B, N, out_channels]
+        #     s.append(out)
+        # s = torch.stack(s, dim=2)
+
+        t2 = t2.reshape([-1, C])
         s = self.sBlock(t2, edge, value)
         s = s.reshape([B, N, L, -1])
         return s + res.permute(0, 2, 3, 1)

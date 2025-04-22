@@ -111,11 +111,11 @@ if __name__ == '__main__':
         # for i, img in enumerate(singleFaultSample.data):
         #     Wave.multiSensor(img, sampleDir, "{}".format(i))
 
-        train(adjMatrix, dataloader, modelDir)
-        samplePath = os.path.join(sampleDir, 'samples.npy')
-        modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
-        genSample = sample(adjMatrix, modelPath, 500)
-        numpy.save(samplePath, genSample)
+        # train(adjMatrix, dataloader, modelDir)
+        # samplePath = os.path.join(sampleDir, 'samples.npy')
+        # modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
+        # genSample = sample(adjMatrix, modelPath, 500)
+        # numpy.save(samplePath, genSample)
 
     # GAN train / GAN test
     genSamples = []
@@ -156,7 +156,7 @@ if __name__ == '__main__':
             fullDataset = Dataset.merge(baseDataset, genDataset)
             testDataset = Dataset.SDHandler(testData)
 
-            singleAcc = Acc.execute(fullDataset, testDataset, DBL.CWCNN(), 300)
+            singleAcc, _ = Acc.execute(fullDataset, testDataset, DBL.CWCNN(), 300)
             print(singleAcc)
             acc.append(singleAcc)
         print('fillCount {} result: {:.2f}'.format(fillCount, 100 * numpy.mean(acc)))
