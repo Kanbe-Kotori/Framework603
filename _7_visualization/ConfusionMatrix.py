@@ -1,3 +1,5 @@
+import os
+
 import matplotlib.pyplot as plt
 import seaborn as sb
 import torch
@@ -28,6 +30,8 @@ def render(matrix: torch.Tensor, doNormalize: bool = True, savePath=None):
     if savePath is None:
         plt.show()
     else:
+        if not os.path.exists(os.path.dirname(savePath)):
+            os.makedirs(os.path.dirname(savePath))
         plt.savefig(savePath)
 
 
