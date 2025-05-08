@@ -136,7 +136,7 @@ def chat_silicon(pearson: str):
             },
             {
                 "role": "user",
-                "content": "The computed Pearson coefficients are as follows:: {}".format(pearson)
+                "content": "The computed Pearson coefficients are as follows: {}".format(pearson)
             }
         ],
         temperature=0.1,

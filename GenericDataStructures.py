@@ -36,6 +36,14 @@ class WindowedSensorData:
     def __len__(self):
         return len(self.data)
 
+    def __add__(self, other):
+        assert type(other) is WindowedSensorData
+        assert other.label == self.label
+        assert other.numChannel == self.numChannel
+        assert other.numLength == self.numLength
+        wsd = WindowedSensorData(self.data+other.data, self.label)
+        return wsd
+
 
 class DiffedSensorData:
     def __init__(self, data: List[ndarray], label: int):
