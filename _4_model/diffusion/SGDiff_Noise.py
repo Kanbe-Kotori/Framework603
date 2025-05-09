@@ -119,19 +119,19 @@ class STGATBlock(nn.Module):
 
         B, N, L, C = t2.shape
 
-        s = []
-        for l in range(L):
-            t2l = t2[:, :, l, :]
-            t2l = t2l.reshape(B * N, C)
+        # s = []
+        # for l in range(L):
+        #     t2l = t2[:, :, l, :]
+        #     t2l = t2l.reshape(B * N, C)
+        #
+        #     out = self.sBlock(t2l, edges, values)
+        #     out = nn.functional.relu(out)
+        #     out = out.view(B, N, -1)  # [B, N, out_channels]
+        #     s.append(out)
+        # s = torch.stack(s, dim=2)
 
-            out = self.sBlock(t2l, edges, values)
-            out = nn.functional.relu(out)
-            out = out.view(B, N, -1)  # [B, N, out_channels]
-            s.append(out)
-        s = torch.stack(s, dim=2)
-
-        # t2 = t2.reshape([-1, C])
-        # s = self.sBlock(t2, edges, values)
+        t2 = t2.reshape([-1, C])
+        s = self.sBlock(t2, edges, values)
         s = s.reshape([B, N, L, -1])
         return s + res.permute(0, 2, 3, 1)
 

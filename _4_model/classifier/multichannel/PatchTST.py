@@ -1,5 +1,6 @@
 """
-From https://github.com/YunshiWen/InterpretGatedNetwork/blob/main/models/PatchTST.py
+https://arxiv.org/abs/2211.14730 ICLR2023
+From https://github.com/thuml/Time-Series-Library
 """
 import torch
 from torch import nn
@@ -66,10 +67,7 @@ class Model(nn.Module):
 
 
 if __name__ == '__main__':
-    print()
     model = Model()
-
     x_test = torch.randn(64, 18, 128)
     modelOutput = model(x_test)
-
     print("Output shape:", modelOutput.shape)

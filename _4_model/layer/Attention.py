@@ -1,5 +1,5 @@
 """
-From https://github.com/YunshiWen/InterpretGatedNetwork/blob/main/layers/SelfAttention_Family.py
+From https://github.com/thuml/Time-Series-Library
 """
 import torch
 import torch.nn as nn

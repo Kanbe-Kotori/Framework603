@@ -1,5 +1,5 @@
 """
-From https://github.com/YunshiWen/InterpretGatedNetwork/blob/main/layers/Transformer_EncDec.py
+From https://github.com/thuml/Time-Series-Library
 """
 import torch
 import torch.nn as nn

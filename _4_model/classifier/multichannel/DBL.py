@@ -193,11 +193,13 @@ class GCN(nn.Module):
         return self.output(z)
 
     def latent(self, x):
-        x = x.permute([0, 2, 1]).reshape([-1, 18, 1])  # 64,18,100 -> 6400,18,1
+        B, N, L = x.shape
+
+        x = x.permute([0, 2, 1]).reshape([-1, N, 1])  # 64,18,100 -> 6400,18,1
         x = self.gcn1(x, self.edge, self.weight)
         x = self.bn1(x)
         x = self.gcn2(x, self.edge, self.weight)
-        x = x.reshape([-1, 100, 18*32])
+        x = x.reshape([-1, L, N*32])
         x = self.pooling(x, dim=1)
 
         x = self.fc(x)
@@ -226,11 +228,13 @@ class GAT(nn.Module):
         return self.output(z)
 
     def latent(self, x):
+        B, N, L = x.shape
+
         x = x.permute([0, 2, 1]).reshape([-1, 1])  # 64,18,100 -> 6400,18
         x = self.gat1(x, self.edge)
         x = self.bn1(x)
         x = self.gat2(x, self.edge)
-        x = x.reshape([-1, 100, 18 * 32])
+        x = x.reshape([-1, L, N * 32])
         x = self.pooling(x, dim=1)
 
         x = self.fc(x)
