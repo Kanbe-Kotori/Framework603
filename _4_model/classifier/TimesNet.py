@@ -1,3 +1,7 @@
+"""
+https://arxiv.org/abs/2210.02186 ICLR2023
+From https://github.com/thuml/Time-Series-Library
+"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
