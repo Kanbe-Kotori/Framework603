@@ -1,3 +1,9 @@
+"""
+ICLR2024 paper
+https://arxiv.org/abs/2405.14616
+https://openreview.net/forum?id=7oLshfEIC2
+From https://github.com/thuml/Time-Series-Library
+"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -271,6 +277,7 @@ class Model(nn.Module):
             down_pool = torch.nn.AvgPool1d(self.downSampleRatio)
         elif self.downSampleFunc == 'conv':
             down_pool = nn.Conv1d(self.numNode, self.numNode, 3, self.downSampleRatio, 1, padding_mode='circular', bias=False)
+            down_pool.cuda()
         else:
             return x
         # B,T,C -> B,C,T

@@ -1,5 +1,7 @@
 """
-https://arxiv.org/abs/2211.14730 ICLR2023
+ICLR2023 paper
+https://arxiv.org/abs/2211.14730
+https://openreview.net/forum?id=Jbdc0vTOcol
 From https://github.com/thuml/Time-Series-Library
 """
 import torch
