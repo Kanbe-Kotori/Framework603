@@ -1,8 +1,7 @@
 import os
 import numpy
-from numpy import ndarray
 from pathlib import Path
-from typing import Union, List, Dict, Tuple
+from typing import Union, List, Optional
 
 from GenericDataStructures import RawSensorData
 from _1_dataloading.WR603ADataManager import WR603DataStructure
@@ -55,7 +54,7 @@ def readAll() -> List[WR603DataStructure]:
     return listData
 
 
-def readTrain(condition: Union[str, None]) -> List[WR603DataStructure]:
+def readTrain(condition: Optional[str]) -> List[WR603DataStructure]:
     """
     Read training data into memory.
 
@@ -72,7 +71,7 @@ def readTrain(condition: Union[str, None]) -> List[WR603DataStructure]:
     return listData
 
 
-def readTest(condition: Union[str, None]) -> List[WR603DataStructure]:
+def readTest(condition: Optional[str]) -> List[WR603DataStructure]:
     """
     Read testing data into memory.
 

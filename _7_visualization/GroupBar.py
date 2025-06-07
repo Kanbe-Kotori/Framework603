@@ -2,11 +2,11 @@ import os
 import numpy
 import matplotlib.pyplot as plt
 
-from typing import List, Union
+from typing import List, Optional
 
 
 def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yColors: List[str],
-           yErrors: Union[List[List[float]], None] = None):
+           yErrors: Optional[List[List[float]]] = None):
     """
     Generate a grouped bar chart based on the input data and color.
     To avoid having too many method parameters, some parameters have been hardcoded in the method.
@@ -61,7 +61,7 @@ def render(xTicks: List[str], yLabels: List[str], yData: List[List[float]], yCol
 
 
 def renderTable(xHeaders: List[str], yHeaders: List[str], yData: List[List[float]],
-                yErrors: Union[List[List[float]], None] = None):
+                yErrors: Optional[List[List[float]]] = None):
     """
     Generate the table corresponding to the grouped bar chart.
     It is more recommended to use GroupBarAndTable.py if the table is not used alone.
