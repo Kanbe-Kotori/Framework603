@@ -88,6 +88,7 @@ class ModernBlock(nn.Module):
         self.dw = nn.Conv2d(channel, channel, (1, kernelSize), padding=(0, padding), groups=channel)
         # self.dw = nn.Conv1d(channel, channel, kernelSize, padding=padding, groups=channel)
         self.bn = nn.BatchNorm1d(channel)
+        self.ln = nn.LayerNorm([channel, numNode, length])
 
         self.ffn1 = nn.Sequential(
             nn.Conv1d(numNode * channel, numNode * channel * ratio, 1, 1, 0, groups=numNode),
@@ -136,7 +137,8 @@ class GraphFormerBlock(nn.Module):
     def __init__(self, inChannel, outChannel, numNode, length, kernelSize=3):
         super(GraphFormerBlock, self).__init__()
         # self.sBlock = GCN(inChannel, outChannel)
-        self.sBlock = GAT(inChannel, outChannel)
+        # self.sBlock = GAT(inChannel, outChannel)
+        self.sBlock = MPNN(inChannel, outChannel, k=1)
         self.tBlock = ModernBlock(kernelSize, channel=outChannel, length=length)
         self.bn = nn.BatchNorm2d(numNode)
         self.residual = nn.Identity()
@@ -227,6 +229,7 @@ if __name__ == '__main__':
     import _2_preprocessing.Difference as D
     import _2_preprocessing.GraphUtils as G
     import _3_processing.dataset.Dataset1DWithMetadata as Dataset
+    import _6_network_analysis.TSNE as TSNE
     import _7_visualization.ConfusionMatrix as CM
 
     GPU: bool = torch.cuda.is_available()
@@ -244,9 +247,12 @@ if __name__ == '__main__':
         label = sample.label
         # trainMetaFile = './pearson_output/0.5/train_{}.npy'.format(label)
         # testMetaFile = './pearson_output/0.5/test_{}.npy'.format(label)
+        # trainMetaFile = './fixed_output/prior2/train_{}.npy'.format(label)
+        # testMetaFile = './fixed_output/prior2/test_{}.npy'.format(label)
         trainMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/train_{}.npy'.format(label)
         testMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/test_{}.npy'.format(label)
         fullMetaData = numpy.vstack((numpy.load(trainMetaFile), numpy.load(testMetaFile)))
+        # fullMetaData = G.degreeNormAll(fullMetaData)
         dataset = Dataset.SDHandler(sample, fullMetaData)
         train, test = Dataset.split(dataset, 0.7, seed=19260817)
         trainDataset = Dataset.merge(trainDataset, train)
@@ -261,10 +267,12 @@ if __name__ == '__main__':
     # trainMetaData = []
     # testMetaData = []
     # for i in range(6):
-    #     trainMetaFile = './pearson_output/0.5/train_{}.npy'.format(i)
-    #     testMetaFile = './pearson_output/0.5/test_{}.npy'.format(i)
-    #     # trainMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/train_{}.npy'.format(i)
-    #     # testMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/test_{}.npy'.format(i)
+    #     # trainMetaFile = './pearson_output/0.5/train_{}.npy'.format(i)
+    #     # testMetaFile = './pearson_output/0.5/test_{}.npy'.format(i)
+    #     # trainMetaFile = './fixed_output/eye/train_{}.npy'.format(i)
+    #     # testMetaFile = './fixed_output/eye/test_{}.npy'.format(i)
+    #     trainMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/train_{}.npy'.format(i)
+    #     testMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/test_{}.npy'.format(i)
     #     trainMetaData.append(G.degreeNormAll(numpy.load(trainMetaFile)))
     #     testMetaData.append(G.degreeNormAll(numpy.load(testMetaFile)))
     #
@@ -282,6 +290,7 @@ if __name__ == '__main__':
     trainDataLoader = trainDataset.getLoader(64)
     testDataLoader = testDataset.getLoader(64)
 
+    confusionMatrix = torch.zeros(6, 6)
     for times in range(10):
         model = TestModel(18, 1, 6)
 
@@ -307,28 +316,38 @@ if __name__ == '__main__':
                 (_, outputType) = torch.max(modelOutputs.data, 1)
                 correctCount += torch.eq(outputType, label).sum().item()
                 lossCount += loss
-            # if epoch % 100 == 0:
+            # if epoch % 10 == 0:
             #     print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(trainDataset)))
             #     print('loss: {:.3f}'.format(lossCount))
             scheduler.step()
 
+        # filePath = './result/model/GraphFormerV2'
+        # fileName = os.path.join(filePath, '{}.pkl'.format(times))
+        # if not os.path.exists(filePath):
+        #     os.makedirs(filePath)
+        # torch.save(model.state_dict(), fileName)
+
         filePath = './result/model/GraphFormerV2'
         fileName = os.path.join(filePath, '{}.pkl'.format(times))
-        if not os.path.exists(filePath):
-            os.makedirs(filePath)
-        torch.save(model.state_dict(), fileName)
-
+        model.load_state_dict(torch.load(fileName))
         model.eval()
         correctCount = 0
-        confusionMatrix = torch.zeros(6, 6)
+        # confusionMatrix = torch.zeros(6, 6)
+        featureList, labelList = [], []
         for (feature, label, matrix) in testDataLoader:
+            labelList.append(label)
             if GPU:
                 (feature, label, matrix) = (feature.cuda(), label.cuda(), matrix.cuda())
             modelOutputs = model(feature, matrix)
             (_, outputType) = torch.max(modelOutputs, 1)
             correctCount += torch.eq(outputType, label).sum().item()
             confusionMatrix = CM.updateMatrix(outputType, labels=label, matrix=confusionMatrix)
+            featureList.append(model.latent(feature).detach().cpu())
         testAcc = correctCount / len(testDataset)
         print('test correct rate: {:.2f}%'.format(100 * testAcc))
-        # print(confusionMatrix)
-        CM.render(confusionMatrix, savePath='./render/cm_{}.png'.format(times), doNormalize=False)
+        # CM.render(confusionMatrix, savePath='./render gatformer/cm_{}.png'.format(times), doNormalize=False)
+        featureList = numpy.vstack(featureList)
+        labelList = numpy.concatenate(labelList)
+        # TSNE.execute(featureList, labelList)
+    # torch.set_printoptions(precision=4, sci_mode=False)
+    # print(confusionMatrix)

@@ -1,4 +1,6 @@
 import os
+
+import numpy
 import torch
 import torch.nn as nn
 
@@ -10,10 +12,20 @@ import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 import _4_model.classifier.multichannel.STDGCN as STDGCN
 import _4_model.classifier.multichannel.STGCNeXt as STGCNeXt
-import _4_model.classifier.multichannel.ModernTCN as ModernTCN
+import _4_model.classifier.Transformer as Transformer
+import _4_model.classifier.PatchTST as PatchTST
+import _4_model.classifier.TimesNet as TimesNet
+import _4_model.classifier.TimeMixer as TimeMixer
+import _4_model.classifier.Autoformer as Autoformer
+import _4_model.classifier.Nonstationary_Transformer as NTransformer
+import _4_model.classifier.iTransformer as iTransformer
+import _4_model.classifier.Crossformer as Crossformer
+import _4_model.classifier.Liconvformer as Liconvformer
+import _4_model.classifier.ResNet1D as ResNet
+import _4_model.classifier.multichannel.FCSTGNN_fail as FCSTGNN
 import _4_model.classifier.multichannel.DBL as DBL
+import _6_network_analysis.TSNE as TSNE
 import _7_visualization.ConfusionMatrix as CM
-
 
 if __name__ == '__main__':
 
@@ -24,7 +36,7 @@ if __name__ == '__main__':
 
     # random split
     samples = [MW.noOverLap(nData, 128, 0, 0.7) + MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
-    samples = [D.nOrderDiff(w, 4) for w in samples]
+    # samples = [D.nOrderDiff(w, 4) for w in samples]
 
     trainDataset = Dataset.Dataset1D()
     testDataset = Dataset.Dataset1D()
@@ -48,11 +60,12 @@ if __name__ == '__main__':
     trainDataLoader = trainDataset.getLoader(64)
     testDataLoader = testDataset.getLoader(64)
 
-    for times in range(1, 10):
+    confusionMatrix = torch.zeros(6, 6)
+    for times in range(10):
         adjMatrix = G.degreeNorm(WR603A.getAdjMatrix())
-        model = STDGCN.STDGCN(18, 5, 6, adjMatrix)
+        # model = STDGCN.STDGCN(18, 5, 6, adjMatrix)
         # model = DBL.CWCNN()
-        # model = ModernTCN.ModernTCN(patchSize=8, patchStride=8, c_in=18)
+        model = TimesNet.Model()
 
         costFunc = nn.CrossEntropyLoss()
         optimizer = torch.optim.Adam(model.parameters(), lr=0.001, weight_decay=5e-4)
@@ -81,23 +94,33 @@ if __name__ == '__main__':
             #     print('loss: {:.3f}'.format(lossCount))
             scheduler.step()
 
-        filePath = './result/model/STDGCN'
+        filePath = 'result/model/TimesNet'
         fileName = os.path.join(filePath, '{}.pkl'.format(times))
         if not os.path.exists(filePath):
             os.makedirs(filePath)
         torch.save(model.state_dict(), fileName)
 
+        # filePath = 'result/model/TimesNet'
+        # fileName = os.path.join(filePath, '{}.pkl'.format(times))
+        # model.load_state_dict(torch.load(fileName))
         model.eval()
         correctCount = 0
-        confusionMatrix = torch.zeros(6, 6)
+        # confusionMatrix = torch.zeros(6, 6)
+        featureList, labelList = [], []
         for (feature, label) in testDataLoader:
+            labelList.append(label)
             if GPU:
                 (feature, label) = (feature.cuda(), label.cuda())
             modelOutputs = model(feature)
             (_, outputType) = torch.max(modelOutputs, 1)
             correctCount += torch.eq(outputType, label).sum().item()
             confusionMatrix = CM.updateMatrix(outputType, labels=label, matrix=confusionMatrix)
+            featureList.append(model.latent(feature).detach().cpu())
         testAcc = correctCount / len(testDataset)
         print('test correct rate: {:.2f}%'.format(100 * testAcc))
-        # print(confusionMatrix)
-        CM.render(confusionMatrix, savePath='./render/cm_{}.png'.format(times), doNormalize=False)
+        # CM.render(confusionMatrix, savePath='./render/cm_{}.png'.format(times), doNormalize=False)
+        featureList = numpy.vstack(featureList)
+        labelList = numpy.concatenate(labelList)
+        # TSNE.execute(featureList, labelList)
+    # torch.set_printoptions(precision=4, sci_mode=False)
+    # print(confusionMatrix)

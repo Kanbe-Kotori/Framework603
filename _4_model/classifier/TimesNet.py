@@ -84,9 +84,10 @@ class Model(nn.Module):
 
         self.act = F.gelu
         self.dropout = nn.Dropout(.1)
-        self.output = nn.Linear(embDim * seqLen, numClass)
+        self.output1 = nn.Linear(embDim * seqLen, 512)
+        self.output2 = nn.Linear(512, numClass)
 
-    def forward(self, x):
+    def latent(self, x):
         x = x.permute([0, 2, 1])  # [B, L, C]
         xEnc = self.enc_embedding(x, None)
 
@@ -100,8 +101,11 @@ class Model(nn.Module):
         # no need to mask
         # z = z * x_mark_enc.unsqueeze(-1)
         z = z.reshape(z.shape[0], -1)
-        z = self.output(z)
-        return z
+        return self.output1(z)
+
+    def forward(self, x):
+        z = self.latent(x)
+        return self.output2(z)
 
 
 if __name__ == "__main__":

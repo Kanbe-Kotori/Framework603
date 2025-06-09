@@ -163,7 +163,7 @@ class LFEL(nn.Module):
 
 
 class Liconvformer(nn.Module):
-    def __init__(self, in_channel, out_channel, drop=0.1, dim=32):
+    def __init__(self, in_channel=18, out_channel=6, drop=0.1, dim=32):
         super(Liconvformer, self).__init__()
 
         self.in_layer = nn.Sequential(
@@ -178,10 +178,15 @@ class Liconvformer(nn.Module):
             nn.AdaptiveAvgPool1d(1)
         )
 
-        self.out_layer = nn.Linear(8*dim, out_channel)
+        self.out_layer1 = nn.Linear(8*dim, 512)
+        self.out_layer2 = nn.Linear(512, out_channel)
 
-    def forward(self, x):
+    def latent(self, x):
         x = self.in_layer(x)
         x = self.LFELs(x)
-        x = self.out_layer(x.squeeze())
+        x = self.out_layer1(x.squeeze())
         return x
+
+    def forward(self, x):
+        x = self.latent(x)
+        return self.out_layer2(x)

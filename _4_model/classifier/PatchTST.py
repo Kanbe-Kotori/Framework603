@@ -52,9 +52,10 @@ class Model(nn.Module):
         self.head = embDim * int((seqLen - patchLen) / stride + 2)
         self.flatten = nn.Flatten(start_dim=-2)
         self.dropout = nn.Dropout(.1)
-        self.output = nn.Linear(self.head * numNode, numClass)
+        self.output1 = nn.Linear(self.head * numNode, 512)
+        self.output2 = nn.Linear(512, numClass)
 
-    def forward(self, x):
+    def latent(self, x):
         xEnc, N = self.patch_embedding(x)  # [B*N, patchLen, patchNum] or [B*N, C, L]
 
         xEnc, _ = self.encoder(xEnc)  # [B*N, C, L]
@@ -64,8 +65,12 @@ class Model(nn.Module):
         z = self.flatten(xEnc)
         z = self.dropout(z)
         z = z.reshape(z.shape[0], -1)
-        z = self.output(z)
+        z = self.output1(z)
         return z
+
+    def forward(self, x):
+        z = self.latent(x)
+        return self.output2(z)
 
 
 if __name__ == '__main__':
