@@ -7,17 +7,13 @@ import _2_preprocessing.Normalization as N
 
 def main():
     fullData = [WR603A.serialize(data) for data in WR603A.readAll()]
-    normalizedData, _ = N.scaleNormAll(fullData)
-    data = None
-    for singleData in normalizedData:
-        if singleData.label == 1:
-            data = singleData
+    _, scale = N.scaleNormAll(fullData)
+    data = WR603A.serialize(WR603A.readExternalFile('./mis_gunzi.npz', 3))
+    data = N.scaleNorm(data, scale)
 
     root = tk.Tk()
     app = App(root, data)
-
-    # Set data and start plot update
-    app.update_plot()
+    app.updatePlot()
 
     root.mainloop()
 

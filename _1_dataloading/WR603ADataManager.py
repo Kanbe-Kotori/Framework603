@@ -92,6 +92,17 @@ def readAll() -> List[WR603DataStructure]:
     return listData
 
 
+def readExternalFile(filePath: str, label: int) -> WR603DataStructure:
+    robot603data = WR603DataStructure()
+    robot603data.faultType = label
+    fullData = numpy.load(filePath)
+    for i in range(18):
+        robot603data.dictData[robot603data.sensors[i]] = fullData['data'][:, i]
+    for sensor in ['i3', 'i4']:
+        robot603data.dictData[sensor] *= -1
+    return robot603data
+
+
 def labeledFault(labelType: Union[int, List[int]]) -> List[WR603DataStructure]:
     """
     Read all data with one certain type of fault into memory.
