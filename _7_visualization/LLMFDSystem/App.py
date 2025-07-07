@@ -1,6 +1,5 @@
 import threading
 import time
-
 import imageio
 import numpy
 import tkinter as tk
@@ -8,22 +7,31 @@ import PIL.Image
 import PIL.ImageTk
 import cv2
 import matplotlib
+import torch
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 from GenericDataStructures import RawSensorData
 from _3_processing.Correlation import pearson
+from _4_model.llm import GraphFormerV2
 
 matplotlib.use("TkAgg")
 
 
 class App:
-    def __init__(self, root, data, videoPath="./video.mp4", updateInterval=20):  # "./video.mp4", "./test.mp4"
+    def __init__(self, root, data, videoPath="./video.mp4", graphPath="./llm_output.npy", updateInterval=20):
         self.data: RawSensorData = data
+        self.model = GraphFormerV2.TestModel(18, 1, 6)
+        self.model.eval()
+        self.modelLoaded = False
         self.root = root
         self.root.title("Wheeled Robot Fault Diagnosis GUI")
         self.root.geometry("1600x900")
         self.videoPath = videoPath
+        self.graph = numpy.load(graphPath)
         self.updateInterval = updateInterval
+        self.realStartTime = time.time()
+        self.customStartTime = time.mktime(time.strptime("2025-06-18 16:03:28", "%Y-%m-%d %H:%M:%S"))
+        self.segment = None
 
         self.windowSize = 128
         self.curIdx = 0
@@ -44,6 +52,9 @@ class App:
         self.labelSystemName = None
         self.labelTimeTitle = None
         self.labelTime = None
+        self.labelModelTitle = None
+        self.modelPathVar = None
+        self.entryModelPath = None
         self.btnChoose = None
         self.btnStart = None
         self.labelDiagnostic = None
@@ -55,9 +66,13 @@ class App:
         self.pearsonBar = None
         self.labelLogo = None
         self.imgLogo = None
+        self.imgArrow = None
+        self.labelArrowTop = None
+        self.labelArrowBottom = None
         self.fusionGraphCanvas = None
         self.fusionAx = None
         self.fusionFig = None
+        self.fusionBar = None
 
         self.videoCap = None
         self.videoCanvas = None
@@ -81,8 +96,14 @@ class App:
         self.labelSystemName.pack(pady=20)
         self.labelTimeTitle = tk.Label(self.frameLeft, text="Current Time:", font=("Helvetica", 16, "bold"))
         self.labelTimeTitle.pack(pady=5)
-        self.labelTime = tk.Label(self.frameLeft, text="", font=("Helvetica", 16))
-        self.labelTime.pack(pady=10)
+        self.labelTime = tk.Label(self.frameLeft, text="", font=("Helvetica", 14))
+        self.labelTime.pack(pady=20)
+        self.labelModelTitle = tk.Label(self.frameLeft, text="Current Model:", font=("Helvetica", 16, "bold"))
+        self.labelModelTitle.pack(pady=5)
+        self.modelPathVar = tk.StringVar()
+        self.entryModelPath = tk.Entry(self.frameLeft, textvariable=self.modelPathVar, width=35, font=("Helvetica", 12))
+        self.entryModelPath.pack(pady=10)
+        self.modelPathVar.set("No model selected.")
         self.btnChoose = tk.Button(self.frameLeft, text="Choose Model (.pkl)", command=self.chooseFile, font=("Helvetica", 14), width=20, height=2)
         self.btnChoose.pack(pady=10)
         self.btnStart = tk.Button(self.frameLeft, text="Start Diagnosis", command=self.clickStart, font=("Helvetica", 14), width=20, height=2)
@@ -90,7 +111,7 @@ class App:
         self.labelDiagnostic = tk.Label(self.frameLeft, text="Fault Diagnosis Info:", font=("Helvetica", 16))
         self.labelDiagnostic.pack(pady=10)
 
-        self.labelLog = tk.Text(self.frameLeft, height=20, width=35)
+        self.labelLog = tk.Text(self.frameLeft, height=20, width=35, font=("Helvetica", 12))
         self.labelLog.pack(pady=5)
         self.labelLog.insert(tk.END, "Diagnosis results will appear here...")
 
@@ -102,14 +123,19 @@ class App:
             fig = Figure(figsize=(4.5, 2))
             ax = fig.add_subplot(111)
             ax.set_title(f"Sensor {i + 1} Waveform")
+            ax.set_xlim(0, 128)
+            ax.set_ylim(-1, 1)
+            ax.set_xticks(numpy.arange(0, 129, 32))
+            ax.set_yticks(numpy.arange(-1, 1.1, 0.5))
             canvas = FigureCanvasTkAgg(fig, master=self.frameSensors)
             canvas.get_tk_widget().grid(row=i // 2, column=i % 2, padx=5, pady=5, sticky="nsew")
             self.figures.append(fig)
             self.canvases.append(canvas)
 
-        self.videoCanvas = tk.Canvas(self.frameCenter, height=480)
-        self.videoCanvas.pack(side=tk.BOTTOM, fill=tk.X)
+        self.videoCanvas = tk.Canvas(self.frameCenter, width=856, height=480)
+        self.videoCanvas.pack(side=tk.BOTTOM, pady=10, anchor='center')
         self.videoCap = cv2.VideoCapture(self.videoPath)  # , cv2.CAP_FFMPEG
+        self.preloadVideoFrame(27.6)
 
         # Right frame components
         self.pearsonFig = Figure(figsize=(3, 2.5))
@@ -117,6 +143,17 @@ class App:
         self.pearsonAx.set_title("Pearson Coefficient")
         self.pearsonCanvas = FigureCanvasTkAgg(self.pearsonFig, master=self.frameRight)
         self.pearsonCanvas.get_tk_widget().pack(pady=10)
+        self.pearsonAx.set_xticks([])
+        self.pearsonAx.set_yticks([])
+        self.pearsonAx.set_xlabel("Sensors", fontsize=10)
+        self.pearsonAx.set_ylabel("Sensors", fontsize=10)
+
+        arrow_img = PIL.Image.open("./down_arrow.png")
+        arrow_img = arrow_img.resize((100, 100))
+        self.imgArrow = PIL.ImageTk.PhotoImage(arrow_img)
+
+        self.labelArrowTop = tk.Label(self.frameRight, image=self.imgArrow)
+        self.labelArrowTop.pack(pady=5)
 
         img = PIL.Image.open("./logo.png")
         img = img.resize((100, 100))
@@ -124,27 +161,50 @@ class App:
         self.labelLogo = tk.Label(self.frameRight, image=self.imgLogo)
         self.labelLogo.pack(pady=10)
 
+        self.labelArrowBottom = tk.Label(self.frameRight, image=self.imgArrow)
+        self.labelArrowBottom.pack(pady=5)
+
         self.fusionFig = Figure(figsize=(3, 2.5))
         self.fusionAx = self.fusionFig.add_subplot(111)
         self.fusionAx.set_title("Fusion graph")
         self.fusionGraphCanvas = FigureCanvasTkAgg(self.fusionFig, master=self.frameRight)
         self.fusionGraphCanvas.get_tk_widget().pack(pady=10)
+        self.fusionAx.set_xticks([])
+        self.fusionAx.set_yticks([])
+        self.fusionAx.set_xlabel("Sensors", fontsize=10)
+        self.fusionAx.set_ylabel("Sensors", fontsize=10)
 
     def updateTime(self):
-        currentTime = time.strftime("%Y-%m-%d %H:%M:%S")
-        self.labelTime.config(text=currentTime)
+        elapsed = time.time() - self.realStartTime
+        displayTimestamp = self.customStartTime + elapsed
+        displayTimeStr = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(displayTimestamp))
+        self.labelTime.config(text=displayTimeStr)
         self.root.after(1000, self.updateTime)
 
     def chooseFile(self):
         path = tk.filedialog.askopenfilename(filetypes=[("Pickle files", "*.pkl")])
         if path:
-            print(f"Selected model: {path}")
-            self.labelLog.insert(tk.END, f"\nSelected model: {path}")
+            try:
+                self.model.load_state_dict(torch.load(path))
+                self.model.cuda()
+                msg = f"\nModel loaded successfully from: {path}"
+                self.modelLoaded = True
+                self.modelPathVar.set(path)
+            except Exception as e:
+                self.modelLoaded = False
+                msg = f"\nFailed to load model: {e}"
+
+            self.labelLog.insert(tk.END, msg)
 
     def clickStart(self):
         if self.data is None:
             print("No data loaded!")
             self.labelLog.insert(tk.END, "\nNo data loaded! Please load data first.")
+            return
+
+        if not self.modelLoaded:
+            self.labelLog.insert(tk.END, "\nNo model loaded! Please load a model first.")
+            self.labelLog.see(tk.END)
             return
 
         if self.started:
@@ -160,6 +220,21 @@ class App:
         self.isPlayingVideo = True
         self.updatePlot()
         self.updateVideo()
+
+    def preloadVideoFrame(self, seconds):
+        reader = imageio.get_reader(self.videoPath, 'ffmpeg')
+        meta = reader.get_meta_data()
+        fps = meta['fps']
+        frame_index = int(seconds * fps)
+
+        try:
+            frame = reader.get_data(frame_index)
+            img = PIL.Image.fromarray(frame)
+            img = img.resize((856, 480))
+            imgtk = PIL.ImageTk.PhotoImage(image=img)
+            self.updateVideoImg(imgtk)
+        except IndexError:
+            print(f"Cannot preload video frame at {seconds}s")
 
     def updateVideo(self):
         def video_loop():
@@ -216,10 +291,11 @@ class App:
             start = currentSegment * self.windowSize
             end = start + self.windowSize
             end = min(end, self.data.getLength())
-            segment = self.data.data[:, start:end]
-            matrix = pearson(segment)
+            self.segment = self.data.data[:, start:end]
+            matrix = pearson(self.segment)
             self.plotPearson(matrix)
             self.lastPearsonIdx = currentSegment
+            self.root.after(500, lambda idx=currentSegment: self.plotFusionGraph(idx))
 
         self.root.after(self.updateInterval, self.updatePlot)
 
@@ -228,6 +304,8 @@ class App:
         ax.set_title(title)
         ax.set_xlim(0, 128)
         ax.set_ylim(-1, 1)
+        ax.set_xticks(numpy.arange(0, 129, 32))
+        ax.set_yticks(numpy.arange(-1, 1.1, 0.5))
 
         curPosInWindow = self.curIdx % self.windowSize
         windowStart = self.curIdx - curPosInWindow
@@ -271,6 +349,40 @@ class App:
         self.pearsonBar = self.pearsonFig.colorbar(cax, ax=self.pearsonAx)
 
         self.pearsonCanvas.draw()
+
+    def plotFusionGraph(self, index):
+        if index < self.graph.shape[0]:
+            fusion_matrix = self.graph[index, :, :]
+            self.fusionAx.clear()
+            self.fusionAx.set_title("Fusion Graph")
+            if hasattr(self, "fusionBar") and self.fusionBar is not None:
+                self.fusionBar.remove()
+
+            self.fusionAx.set_xticks([])
+            self.fusionAx.set_yticks([])
+            self.fusionAx.set_xlabel("Sensors", fontsize=10)
+            self.fusionAx.set_ylabel("Sensors", fontsize=10)
+            cax = self.fusionAx.imshow(fusion_matrix, vmin=0, vmax=1, cmap="Blues")
+            self.fusionBar = self.fusionFig.colorbar(cax, ax=self.fusionAx)
+            self.fusionGraphCanvas.draw()
+            self.root.after(100, self.plotDiagnosis())
+
+        else:
+            print(f"Fusion index {index} out of range.")
+
+    def plotDiagnosis(self):
+        input_tensor = torch.tensor(self.segment, dtype=torch.float32).unsqueeze(0).cuda()
+        graph = torch.ones([1, 18, 18]).cuda()  # torch.eye(18).unsqueeze(0).cuda()
+        try:
+            with torch.no_grad():
+                output = self.model(input_tensor, graph)
+                probs = torch.nn.functional.softmax(output, dim=1)
+                confidence, predicted_label = torch.max(probs, dim=1)
+                self.labelLog.insert(tk.END, f"\nFault type: {predicted_label.item()}, Confidence: {confidence.item():.4f}")
+            self.labelLog.see(tk.END)
+        except Exception as e:
+            self.labelLog.insert(tk.END, f"\nModel inference failed: {e}")
+            self.labelLog.see(tk.END)
 
     def __del__(self):
         if hasattr(self, 'video_cap') and self.videoCap.isOpened():

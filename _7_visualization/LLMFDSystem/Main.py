@@ -7,9 +7,9 @@ import _2_preprocessing.Normalization as N
 
 def main():
     fullData = [WR603A.serialize(data) for data in WR603A.readAll()]
-    _, scale = N.scaleNormAll(fullData)
-    data = WR603A.serialize(WR603A.readExternalFile('./mis_gunzi.npz', 3))
-    data = N.scaleNorm(data, scale)
+    _, dataMin, dataMax = N.rangeNormAll(fullData)
+    data = WR603A.serialize(WR603A.readExternalFile('./mis_gunzi.npz', 2))
+    data = N.rangeNorm(data, dataMin, dataMax, -1, 1)
 
     root = tk.Tk()
     app = App(root, data)
