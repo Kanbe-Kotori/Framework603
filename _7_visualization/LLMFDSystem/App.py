@@ -18,7 +18,7 @@ matplotlib.use("TkAgg")
 
 
 class App:
-    def __init__(self, root, data, videoPath="./video.mp4", graphPath="./llm_output.npy", updateInterval=20):
+    def __init__(self, root, data, videoPath="./video.mp4", graphPath="./llm_output_v1c.npy", updateInterval=20):
         self.data: RawSensorData = data
         self.model = GraphFormerV2.TestModel(18, 1, 6)
         self.model.eval()
@@ -378,7 +378,11 @@ class App:
                 output = self.model(input_tensor, graph)
                 probs = torch.nn.functional.softmax(output, dim=1)
                 confidence, predicted_label = torch.max(probs, dim=1)
-                self.labelLog.insert(tk.END, f"\nFault type: {predicted_label.item()}, Confidence: {confidence.item():.4f}")
+                if predicted_label.item() == 0:
+                    txt = f"\nCurrent health status: no faults, confidence level: {confidence.item():.4f}"
+                else:
+                    txt = f"\nCurrent health status: roller missing, confidence level: {confidence.item():.4f}"
+                self.labelLog.insert(tk.END, txt)
             self.labelLog.see(tk.END)
         except Exception as e:
             self.labelLog.insert(tk.END, f"\nModel inference failed: {e}")

@@ -235,7 +235,7 @@ if __name__ == '__main__':
     GPU: bool = torch.cuda.is_available()
 
     fullData = [WR603A.serialize(data) for data in WR603A.readAll()]
-    normalizedData, _, _ = N.rangeNormAll(fullData, -1, 1)
+    normalizedData, dataMin, dataMax = N.rangeNormAll(fullData, -1, 1)
 
     # random split
     samples = [MW.noOverLap(nData, 128, 0, 0.7) + MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
@@ -253,6 +253,8 @@ if __name__ == '__main__':
         testMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/test_{}.npy'.format(label)
         fullMetaData = numpy.vstack((numpy.load(trainMetaFile), numpy.load(testMetaFile)))
         # fullMetaData = G.degreeNormAll(fullMetaData)
+        # fullMetaData = numpy.ones([800, 18, 18])
+        # fullMetaData = numpy.tile(WR603A.getAdjMatrix(), [1405, 1, 1])
         dataset = Dataset.SDHandler(sample, fullMetaData)
         train, test = Dataset.split(dataset, 0.7, seed=19260817)
         trainDataset = Dataset.merge(trainDataset, train)
@@ -321,15 +323,13 @@ if __name__ == '__main__':
             #     print('loss: {:.3f}'.format(lossCount))
             scheduler.step()
 
-        # filePath = './result/model/GraphFormerV2'
-        # fileName = os.path.join(filePath, '{}.pkl'.format(times))
-        # if not os.path.exists(filePath):
-        #     os.makedirs(filePath)
-        # torch.save(model.state_dict(), fileName)
-
         filePath = './result/model/GraphFormerV2'
         fileName = os.path.join(filePath, '{}.pkl'.format(times))
-        model.load_state_dict(torch.load(fileName))
+        if not os.path.exists(filePath):
+            os.makedirs(filePath)
+        torch.save(model.state_dict(), fileName)
+        # OR
+        # model.load_state_dict(torch.load(fileName))
         model.eval()
         correctCount = 0
         # confusionMatrix = torch.zeros(6, 6)
@@ -342,7 +342,7 @@ if __name__ == '__main__':
             (_, outputType) = torch.max(modelOutputs, 1)
             correctCount += torch.eq(outputType, label).sum().item()
             confusionMatrix = CM.updateMatrix(outputType, labels=label, matrix=confusionMatrix)
-            featureList.append(model.latent(feature).detach().cpu())
+            featureList.append(model.latent(feature, matrix).detach().cpu())
         testAcc = correctCount / len(testDataset)
         print('test correct rate: {:.2f}%'.format(100 * testAcc))
         # CM.render(confusionMatrix, savePath='./render gatformer/cm_{}.png'.format(times), doNormalize=False)

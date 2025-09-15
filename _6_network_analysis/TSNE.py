@@ -6,8 +6,7 @@ import matplotlib.colors as colors
 from sklearn.manifold import TSNE
 
 
-map_color = {10: 'k', 0: 'gray',
-             1: 'r', 2: 'orange', 3: 'yellow', 4: 'lime', 5: 'g', 6: 'cyan', 7: 'b', 8: 'blueviolet', 9: 'pink'}
+map_color = {0: 'gray', 1: 'r', 2: 'orange', 3: 'yellow', 4: 'lime', 5: 'b'}
 
 # map_color = {}
 # for i in range(9):
@@ -68,11 +67,11 @@ def plotMatrixPoint2D(Mat, labels, saveArray=True, fileName=None, title=None):
 
     if title is not None:
         plt.title(title)
-    plt.xlim(-100, 140)
-    plt.xticks(numpy.arange(-80, 121, 40))
-    plt.ylim(-100, 100)
-    plt.yticks(numpy.arange(-80, 81, 40))
-    plt.legend(fontsize=20, loc='upper right', framealpha=0.5)
+    plt.xlim(-80, 80)
+    plt.xticks(numpy.arange(-60, 61, 30))
+    plt.ylim(-80, 80)
+    plt.yticks(numpy.arange(-60, 61, 30))
+    # plt.legend(fontsize=30, loc='upper right', framealpha=0.5)
 
     # plt.show()
     path = './tsne/'
@@ -122,12 +121,56 @@ def executeFromNpz(path: str):
     plotMatrixPoint2D(arrayData['mat'], arrayData['labels'], False)
 
 
-if __name__ == '__main__':
-    path = './input'
-    all_files = os.listdir(path)
-    npz_files = [f for f in all_files if f.endswith('.npz')]
+def plotLegendOnly(title=None, fileName=None):
+    plt.rcParams['font.sans-serif'] = ['Times New Roman']
+    plt.rcParams['axes.titlesize'] = 40
+    plt.rcParams['xtick.major.width'] = 2
+    plt.rcParams['ytick.major.width'] = 2
+    plt.rcParams['xtick.labelsize'] = 30
+    plt.rcParams['ytick.labelsize'] = 30
+    plt.rcParams['xtick.major.pad'] = 10
+    plt.rcParams['ytick.major.pad'] = 10
+    plt.rcParams['axes.linewidth'] = 2
 
-    for npz_file in npz_files:
-        file_path = os.path.join(path, npz_file)
-        arrayData = numpy.load(file_path)
-        plotMatrixPoint2D(arrayData['mat'], arrayData['labels'], False, fileName=npz_file.replace('.npz', ''))
+    plt.figure(figsize=(10, 8))
+
+    handles = []
+    labels = []
+    for intLabel in map_color.keys():
+        if intLabel == 0:
+            legendLabel = 'no fault'
+        else:
+            legendLabel = 'fault ' + str(intLabel)
+        handle = plt.scatter([], [], c=map_color[intLabel], marker='+', linewidth=3, s=120)
+        handles.append(handle)
+        labels.append(legendLabel)
+
+    if title is not None:
+        plt.title(title)
+
+    plt.legend(handles, labels, fontsize=30, loc='upper center', bbox_to_anchor=(0.5, -0.1), ncol=3, framealpha=0.5)
+
+    plt.axis('off')
+
+    path = './tsne/'
+    if not os.path.exists(path):
+        os.makedirs(path)
+
+    if fileName is None:
+        from datetime import datetime
+        fileName = datetime.now().strftime("legend_%H%M%S")
+
+    plt.savefig(path + fileName + '_legend.png', bbox_inches='tight')
+    plt.close()
+
+
+if __name__ == '__main__':
+    plotLegendOnly()
+    # path = './input'
+    # all_files = os.listdir(path)
+    # npz_files = [f for f in all_files if f.endswith('.npz')]
+    #
+    # for npz_file in npz_files:
+    #     file_path = os.path.join(path, npz_file)
+    #     arrayData = numpy.load(file_path)
+    #     plotMatrixPoint2D(arrayData['mat'], arrayData['labels'], False, fileName=npz_file.replace('.npz', ''))

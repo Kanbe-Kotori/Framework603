@@ -144,8 +144,8 @@ def getAdjMatrix(unusedSensor: Union[str, List[str], None] = None) -> ndarray:
                   'ax', 'ay', 'az', 'wx', 'wy', 'wz']
     conns: List[Tuple[str, str]] = [
         ('v1', 'v2'), ('v1', 'v3'), ('v1', 'v4'), ('v2', 'v3'), ('v2', 'v4'), ('v3', 'v4'),
-        # ('u1', 'u2'), ('u1', 'u3'), ('u1', 'u4'), ('u2', 'u3'), ('u2', 'u4'), ('u3', 'u4'),
-        # ('i1', 'i2'), ('i1', 'i3'), ('i1', 'i4'), ('i2', 'i3'), ('i2', 'i4'), ('i3', 'i4'),
+        ('u1', 'u2'), ('u1', 'u3'), ('u1', 'u4'), ('u2', 'u3'), ('u2', 'u4'), ('u3', 'u4'),
+        ('i1', 'i2'), ('i1', 'i3'), ('i1', 'i4'), ('i2', 'i3'), ('i2', 'i4'), ('i3', 'i4'),
 
         ('v1', 'u1'), ('v2', 'u2'), ('v3', 'u3'), ('v4', 'u4'),
         ('v1', 'i1'), ('v2', 'i2'), ('v3', 'i3'), ('v4', 'i4'),
@@ -185,27 +185,37 @@ if __name__ == '__main__':
     #     print(raw.numChannel)
 
     # Render the adjacency matrix
-    import matplotlib.pyplot as plt
-    import seaborn as sb
-    import _2_preprocessing.GraphUtils as G
-
-    priorMatrix = getAdjMatrix()
-    # priorMatrix = G.degreeNorm2(getAdjMatrix())
-    print(priorMatrix)
-    sb.set(rc={"font.sans-serif": 'Times New Roman'})
-    sb.set(rc={"font.size": 12})
-    plt.figure(figsize=[10, 8])
-    cm = sb.heatmap(priorMatrix, annot=True, fmt=".2f", cmap='Blues', vmin=0, vmax=1)
-    cm.collections[0].colorbar.ax.tick_params(labelsize=24)
-    plt.xticks(fontsize=24)
-    plt.yticks(fontsize=24)
-    plt.savefig('./vis_603/prior.png')
+    # import matplotlib.pyplot as plt
+    # import seaborn as sb
+    # import _2_preprocessing.GraphUtils as G
+    #
+    # priorMatrix = getAdjMatrix()
+    # # priorMatrix = G.degreeNorm2(getAdjMatrix())
+    # print(priorMatrix)
+    # sb.set(rc={"font.sans-serif": 'Times New Roman'})
+    # sb.set(rc={"font.size": 12})
+    # plt.figure(figsize=[10, 8])
+    # cm = sb.heatmap(priorMatrix, annot=True, fmt=".2f", cmap='Blues', vmin=0, vmax=1)
+    # cm.collections[0].colorbar.ax.tick_params(labelsize=24)
+    # plt.xticks(fontsize=24)
+    # plt.yticks(fontsize=24)
+    # plt.savefig('./vis_603/prior.png')
 
     # Render wave imgs
-    # import _7_visualization.WaveformVisualization as W
-    # data = serialize(labeledFault(0)[0])
-    # # data = N.rangeNormAuto(data, rangeMin=-1, rangeMax=1)
-    #
+    import _7_visualization.WaveformVisualization as W
+    data = serialize(labeledFault(1)[0])
+    # data = N.rangeNormAuto(data, rangeMin=-1, rangeMax=1)
+
+    colors = ['orange'] * 4 + ['r'] * 4 + ['g'] * 4 + ['c'] * 3 + ['purple'] * 3
+    for pos in numpy.arange(4000, 24000, 4000):
+        for ch in range(18):
+            slicedData = data.data[ch, pos:pos + 4001]
+            minVal = numpy.min(slicedData, keepdims=True)
+            maxVal = numpy.max(slicedData, keepdims=True)
+            slicedData = 2 * (slicedData - minVal) / (maxVal - minVal + 1e-8) - 1
+
+            W.singleSensor(slicedData, './vis_603a_18/{}'.format(pos), str(ch), colors[ch], False)
+
     # sensorGroups = [[0, 8, 4], [1, 9, 5], [2, 10, 6], [3, 11, 7], [12, 13, 14], [15, 16, 17]]
     # for pos in numpy.arange(2000, 22000, 2000):
     #     for sensers in sensorGroups:
@@ -215,10 +225,10 @@ if __name__ == '__main__':
     #         slicedData = 2 * (slicedData - minVal) / (maxVal - minVal) - 1
     #
     #         color = ['orange', 'green', 'violet'] if sensers[0] < 12 else ['red', 'gold', 'blue']
-    #         legend = ['Velocity', 'Motor torque', 'Encoder pulse']
+    #         legend = ['Velocity', 'Voltage', 'Current']
     #         if sensers[0] == 12:
     #             legend = ['Acceleration X', 'Acceleration Y', 'Acceleration Z']
     #         if sensers[0] == 15:
     #             legend = ['Angular velocity X', 'Angular velocity Y', 'Angular velocity Z']
     #
-    #         W.multiSensor3D(slicedData, './vis/{}'.format(pos), str(sensers), colorList=color, sensorNames=legend)
+    #         W.multiSensor3D(slicedData, './vis_603a/{}'.format(pos), str(sensers), colorList=color, sensorNames=legend)
