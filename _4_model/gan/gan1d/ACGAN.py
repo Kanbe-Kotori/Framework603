@@ -204,7 +204,7 @@ def train(dataset: Dataset1D.Dataset1D, epochs: int = 100000, inspectionPath: st
                 path = os.path.join('./result/acgan/sample/', str(fault), '1.npz')
                 data = numpy.load(path)['samples']
                 datas.append((data, fault))
-            genDataset = Dataset1D.NdarrayHandler(datas)
+            genDataset = Dataset1D.NDArrayHandler(datas)
             GAN.execute(testDataset, genDataset)
 
 

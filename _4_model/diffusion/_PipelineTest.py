@@ -22,7 +22,7 @@ if __name__ == '__main__':
             samplePath = os.path.join(sampleDir, 'samples.npy')
             genSample = numpy.load(samplePath)
             genSamples.append((genSample[:500], faultType))
-        genDataset = Dataset.NdarrayHandler(genSamples)
+        genDataset = Dataset.NDArrayHandler(genSamples)
         realDataset = Dataset.SDHandler(evalData)
         GANTrainTest.execute(genDataset, realDataset, DBL.CWCNN, 300)
 
@@ -33,7 +33,7 @@ if __name__ == '__main__':
                 baseDataset.append((numpy.array(d.data), 0))
         for d in evalData:
             baseDataset.append((numpy.array(d.data[:5]), d.label))
-        baseDataset = Dataset.NdarrayHandler(baseDataset)
+        baseDataset = Dataset.NDArrayHandler(baseDataset)
 
         for fillCount in [5, 15, 20, 45, 95, 245, 495]:  # [5, 15, 20, 45, 95, 245, 495]
             acc = []
@@ -45,7 +45,7 @@ if __name__ == '__main__':
                     genSample = numpy.load(samplePath)
                     numpy.random.shuffle(genSample)
                     genSamples.append((genSample[:fillCount], faultType))
-                genDataset = Dataset.NdarrayHandler(genSamples)
+                genDataset = Dataset.NDArrayHandler(genSamples)
                 fullDataset = Dataset.merge(baseDataset, genDataset)
                 testDataset = Dataset.SDHandler(testData)
 

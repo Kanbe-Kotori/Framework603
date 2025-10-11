@@ -28,7 +28,7 @@ silicon = OpenAI(
     base_url="https://api.siliconflow.cn/v1",
 )
 
-with open('prompting_v6.txt', 'r', encoding='utf-8') as file:
+with open('prompting_v6_mi.txt', 'r', encoding='utf-8') as file:
     prompt = file.read()
 
 
@@ -48,14 +48,14 @@ def edge2ndarray(edgeStr):
     return adjMatrix
 
 
-def pearson2str(pearson: ndarray):
+def matrix2str(matrix: ndarray):
     listSensor = ['v1', 'v2', 'v3', 'v4', 'u1', 'u2', 'u3', 'u4', 'i1', 'i2', 'i3', 'i4',
                   'ax', 'ay', 'az', 'wx', 'wy', 'wz']
-    pStr = ''
+    outStr = ''
     for i in range(17):
         for j in range(i+1, 18):
-            pStr += '({},{})={:.2f}, '.format(listSensor[i], listSensor[j], pearson[i][j])
-    return pStr[:-2]
+            outStr += '({},{})={:.2f}, '.format(listSensor[i], listSensor[j], matrix[i][j])
+    return outStr[:-2]
 
 
 def chat_kimi(pearson: str):
@@ -127,7 +127,7 @@ def chat_doubao(pearson: str):
 
 def chat_silicon(pearson: str):
     completion = silicon.chat.completions.create(
-        model="Qwen/Qwen2.5-7B-Instruct",
+        model="Qwen/Qwen2.5-7B-Instruct",  # Qwen/Qwen2.5-7B-Instruct, deepseek-ai/DeepSeek-V3
         max_tokens=4096,
         messages=[
             {
@@ -158,17 +158,22 @@ if __name__ == '__main__':
     testSamples = [MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
 
     for samples in trainSamples:
-        filePath = 'llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior'
+        filePath = 'llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6-mi/prior'
         if not os.path.exists(filePath):
             os.makedirs(filePath)
         fileName = filePath + '/train_{}_temp.txt'.format(samples.label)
         for idx, data in enumerate(samples.data):
+            if samples.label != 5: continue
+            if idx not in [696, 713, 727, 733, 734, 742, 744, 749, 753, 755, 762, 764, 769, 772, 774, 777, 778, 781, 784, 786, 787, 789, 791, 793, 794, 795]: continue
             try:
                 print('requesting label {} idx {}...'.format(samples.label, idx))
                 pearson = C.pearson(data)
-                pStr = pearson2str(pearson)
+                mi = C.mi(data, n_neighbors=3)
+                pStr = matrix2str(pearson)
+                mStr = matrix2str(mi)
+                allStr = "pearson:\n{}\nmutual information:\n{}".format(pStr, mStr)
                 print('chat input: ')
-                print(pStr)
+                print(allStr)
                 output = chat_silicon(pStr)
                 print('chat output: ')
                 print(output)

@@ -128,7 +128,7 @@ class SDHandler(Dataset1D):
                 self.listData.append((torch.tensor(oneData, dtype=torch.float), sData.label))
 
 
-class NdarrayHandler(Dataset1D):
+class NDArrayHandler(Dataset1D):
     """
     Use the data cut by moving window to generate the dataset of 1d signal.
     """
@@ -149,3 +149,25 @@ class NdarrayHandler(Dataset1D):
                     self.listData.append((torch.tensor(array[_], dtype=torch.float), label))
             else:
                 self.listData.append((torch.tensor(array, dtype=torch.float), int(label)))
+
+
+class NDArrayHandler2(Dataset1D):
+    """
+    Generate a  Dataset from two NDArrays (x, y) of equal length.
+    Each example is (x[i], y[i]).
+    """
+
+    def __init__(self, x: ndarray, y: ndarray):
+        """
+        :param x: feature array, typically of shape [N, ...]
+        :param y: label array, shape [N, ...], same length as x
+        """
+        super().__init__()
+        assert isinstance(x, ndarray) and isinstance(y, ndarray)
+        assert len(x) == len(y)
+        assert x.ndim == 2 or x.ndim == 3
+
+        for i in range(len(x)):
+            tensor_x = torch.tensor(x[i], dtype=torch.float)
+            tensor_y = int(y[i]) if not isinstance(y[i], (list, tuple, ndarray)) else torch.tensor(y[i])
+            self.listData.append((tensor_x, tensor_y))

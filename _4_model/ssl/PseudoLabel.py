@@ -98,8 +98,8 @@ if __name__ == '__main__':
 
         for times in range(10):
             print(times)
-            trainData = Dataset1D.NdarrayHandler(dataLabeled)
-            extendData = Dataset1D.NdarrayHandler(dataUnlabeled)
+            trainData = Dataset1D.NDArrayHandler(dataLabeled)
+            extendData = Dataset1D.NDArrayHandler(dataUnlabeled)
             testData = Dataset1D.SDHandler(dataTest)
             WDCNN = semiTrain(trainData, extendData)
             WDCNN.eval()

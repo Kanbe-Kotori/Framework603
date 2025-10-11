@@ -195,8 +195,8 @@ if __name__ == '__main__':
         dataUnlabeled.append((numpy.vstack(dataTrain.data[40:]), singleFaultData.label))
         dataTest.append(MW.fixedNumber(singleFaultData, 512, 200, 0.8, 1))
 
-    labeledDataset = Dataset1D.NdarrayHandler(dataLabeled)
-    unlabeledDataset = Dataset1D.NdarrayHandler(dataUnlabeled)
+    labeledDataset = Dataset1D.NDArrayHandler(dataLabeled)
+    unlabeledDataset = Dataset1D.NDArrayHandler(dataUnlabeled)
     fullDataset = Dataset1D.merge(labeledDataset, unlabeledDataset)
     testDataset = Dataset1D.SDHandler(dataTest)
 
