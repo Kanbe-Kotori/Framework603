@@ -182,3 +182,26 @@ if __name__ == '__main__':
         raw = serialize(data)
         # Print rest number of sensors
         print(raw.numChannel)
+
+    # import _2_preprocessing.MovingWindow as MW
+    # fullData = [serialize(data) for data in datas]
+    # samples = [MW.noOverLap(nData, 128, 0, 1) for nData in fullData]
+    # for s in samples:
+    #     print("label {} samples: {}*{}*{}".format(s.label, len(s.data), s.numChannel, s.numLength))
+
+    # Render wave imgs
+    import _2_preprocessing.Normalization as N
+    import _7_visualization.WaveformVisualization as W
+
+    fullData = [serialize(data) for data in readAll()]
+    # normalizedData = [N.rangeNormAuto(data, -1, 1) for data in fullData]
+
+    colors = ['r'] * 2 + ['g'] * 2 + ['c'] * 3 + ['purple'] * 3
+    for data in fullData:
+        for ch in range(10):
+            slicedData = data.data[ch, :]
+            # minVal = numpy.min(slicedData, keepdims=True)
+            # maxVal = numpy.max(slicedData, keepdims=True)
+            # slicedData = 2 * (slicedData - minVal) / (maxVal - minVal + 1e-8) - 1
+
+            W.singleSensor(slicedData, './vis_toy/{}'.format(data.label), str(ch), colors[ch], False)

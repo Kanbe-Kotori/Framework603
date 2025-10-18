@@ -6,7 +6,7 @@ import torch.nn as nn
 
 
 class FCSTGNN(nn.Module):
-    def __init__(self, patchSize=5, cnnHidden=8, cnnOut=16, cnnKernel=3, hiddenDim=16, numNode=18, numWindow=29, numClass=6):
+    def __init__(self, patchSize=16, cnnHidden=8, cnnOut=16, cnnKernel=3, hiddenDim=16, numNode=18, numWindow=9, numClass=6):
         super(FCSTGNN, self).__init__()
         self.patchSize = patchSize
 
@@ -18,20 +18,28 @@ class FCSTGNN(nn.Module):
 
         self.positionalEncoding = PositionalEncoding(2 * hiddenDim, 0.1, max_len=5000)
 
-        self.MPNN1 = GraphMPNNBlock(2 * hiddenDim, hiddenDim, numNode, windowSize=2, stride=1, decay=0.7, pool='mean')
-        self.MPNN2 = GraphMPNNBlock(2 * hiddenDim, hiddenDim, numNode, windowSize=2, stride=2, decay=0.7, pool='mean')
+        self.MPNN1 = GraphMPNNBlock(2 * hiddenDim, hiddenDim, numNode, windowSize=3, stride=1, decay=0.7, pool='mean')
+        self.MPNN2 = GraphMPNNBlock(2 * hiddenDim, hiddenDim, numNode, windowSize=3, stride=2, decay=0.7, pool='mean')
 
-        self.fc = nn.Sequential(OrderedDict([
-            ('fc1', nn.Linear(hiddenDim * numWindow * numNode, 2 * hiddenDim)),
-            ('relu1', nn.ReLU(inplace=True)),
-            ('fc2', nn.Linear(2 * hiddenDim, 2 * hiddenDim)),
-            ('relu2', nn.ReLU(inplace=True)),
-            ('fc3', nn.Linear(2 * hiddenDim, hiddenDim)),
-            ('relu3', nn.ReLU(inplace=True)),
-            ('fc4', nn.Linear(hiddenDim, numClass)),
-        ]))
+        # self.fc = nn.Sequential(OrderedDict([
+        #     ('fc1', nn.Linear(hiddenDim * numWindow * numNode, 2 * hiddenDim)),
+        #     ('relu1', nn.ReLU(inplace=True)),
+        #     ('fc2', nn.Linear(2 * hiddenDim, 2 * hiddenDim)),
+        #     ('relu2', nn.ReLU(inplace=True)),
+        #     ('fc3', nn.Linear(2 * hiddenDim, hiddenDim)),
+        #     ('relu3', nn.ReLU(inplace=True)),
+        #     ('fc4', nn.Linear(hiddenDim, numClass)),
+        # ]))
+        self.output1 = nn.Sequential(
+            nn.Linear(hiddenDim * numWindow * numNode, 2 * hiddenDim),
+            nn.ReLU(),
+            nn.Linear(2 * hiddenDim, 2 * hiddenDim),
+            nn.ReLU(),
+            nn.Linear(2 * hiddenDim, 512)
+        )
+        self.output2 = nn.Linear(512, numClass)
 
-    def forward(self, x):
+    def latent(self, x):
         assert x.shape[2] % self.patchSize == 0
         x = x.reshape([x.shape[0], x.shape[1], -1, self.patchSize])
         B, N, L, P = x.size()  # batchSize, numNode, timeLen, patchSize
@@ -60,8 +68,12 @@ class FCSTGNN(nn.Module):
         x = torch.cat([features1, features2], -1)
         # print('cat shape: ' + str(x.size()))
 
-        z = self.fc(x)
+        z = self.output1(x)
         return z
+
+    def forward(self, x):
+        z = self.latent(x)
+        return self.output2(z)
 
 
 class FeatureExtractorCNN(nn.Module):
@@ -262,6 +274,6 @@ if __name__ == '__main__':
     model = FCSTGNN()
     model.cuda()
 
-    a = torch.randn([64, 18, 100]).cuda()
+    a = torch.randn([64, 18, 128]).cuda()
     print(model(a).size())
 

@@ -83,8 +83,9 @@ class CNNLSTM(nn.Module):
 
 
 class CWCNN(nn.Module):
-    def __init__(self, inChannel=18):
+    def __init__(self, inChannel=18, outputType=8):
         super(CWCNN, self).__init__()
+        self.channel = inChannel
 
         self.CWConv1 = nn.Conv1d(inChannel, inChannel, 7, 1, 3, groups=inChannel)
         self.bn = nn.BatchNorm1d(inChannel)
@@ -93,29 +94,29 @@ class CWCNN(nn.Module):
         self.CWConv2 = nn.Sequential(
             nn.Conv1d(in_channels=inChannel, out_channels=inChannel * 3, kernel_size=3, stride=1,
                       padding=1, groups=inChannel),
-            nn.BatchNorm1d(18*3),
+            nn.BatchNorm1d(inChannel*3),
             nn.ReLU()
         )  # [batch, 18, 100]
 
         self.CWConv3 = nn.Sequential(
             nn.Conv1d(in_channels=inChannel * 3, out_channels=inChannel * 6, kernel_size=3, stride=1,
                       padding=1, groups=inChannel),
-            nn.BatchNorm1d(18*6),
+            nn.BatchNorm1d(inChannel*6),
             nn.ReLU()
         )
 
         self.CWConv4 = nn.Sequential(
             nn.Conv1d(in_channels=inChannel * 6, out_channels=inChannel * 6, kernel_size=3, stride=1,
                       padding=1, groups=inChannel),
-            nn.BatchNorm1d(18*6),
+            nn.BatchNorm1d(inChannel*6),
             nn.ReLU()
         )
 
         # self.pooling = nn.MaxPool1d(kernel_size=2)
         self.pooling = lambda x, dim: torch.mean(x, dim)
 
-        self.fc = nn.Linear(108, 512)
-        self.output = nn.Linear(512, 8)
+        self.fc = nn.Linear(inChannel*6, 512)
+        self.output = nn.Linear(512, outputType)
 
     def forward(self, x):
         z = self.latent(x)
@@ -130,17 +131,17 @@ class CWCNN(nn.Module):
         x = self.CWConv3(x)
         x = self.CWConv4(x)
 
-        x = self.pooling(x, dim=-1).reshape(-1, 108)
+        x = self.pooling(x, dim=-1).reshape(-1, 6*self.channel)
         z = self.fc(x)
         return z
 
 
 class CNN(nn.Module):
-    def __init__(self, faultType=6):
+    def __init__(self, inChannel=18, faultType=6):
         super(CNN, self).__init__()
 
         self.convBlock = nn.Sequential(
-            nn.Conv1d(18, 32, 5, 1, 2),
+            nn.Conv1d(inChannel, 32, 5, 1, 2),
             nn.BatchNorm1d(32),
             nn.MaxPool1d(2),
             nn.ReLU(),
@@ -152,7 +153,7 @@ class CNN(nn.Module):
 
         self.dense = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(64 * 25, 512)
+            nn.Linear(64 * 32, 512)
         )
         self.output = nn.Linear(512, faultType)
 

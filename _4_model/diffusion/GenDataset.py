@@ -99,11 +99,23 @@ def genWR2023DatasetRand(trainNum=500, evalNum=1000, testNum=500, dataLen=128, s
                     continue
                 else:
                     data.data = numpy.concatenate((data.data, temp7.data), axis=1)
-            dataMW = MW.fixedNumber(data, dataLen, evalNum)
-            numpy.random.shuffle(dataMW.data)
-            dataTrain = GenericDataStructures.WindowedSensorData(dataMW.data[:trainNum], data.label)
-            dataEval = GenericDataStructures.WindowedSensorData(dataMW.data[trainNum:evalNum], data.label)
-            _trainData.append(dataTrain)
-            _evalData.append(dataEval)
+            if evalNum > 0:
+                dataMW = MW.fixedNumber(data, dataLen, evalNum)
+                numpy.random.shuffle(dataMW.data)
+                dataTrain = GenericDataStructures.WindowedSensorData(
+                    dataMW.data[:trainNum], data.label
+                )
+                dataEval = GenericDataStructures.WindowedSensorData(
+                    dataMW.data[trainNum:evalNum], data.label
+                )
+                _trainData.append(dataTrain)
+                _evalData.append(dataEval)
+            else:
+                dataMW = MW.fixedNumber(data, dataLen, trainNum)
+                numpy.random.shuffle(dataMW.data)
+                dataTrain = GenericDataStructures.WindowedSensorData(
+                    dataMW.data[:trainNum], data.label
+                )
+                _trainData.append(dataTrain)
 
     return _trainData, _evalData, _testData

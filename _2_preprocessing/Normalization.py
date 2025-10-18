@@ -18,6 +18,20 @@ def zNorm(sensorData: RawSensorData) -> RawSensorData:
     return sensorData
 
 
+def zNormAll(sensorDataList: List[RawSensorData]) -> List[RawSensorData]:
+    all_data = numpy.concatenate([sd.data for sd in sensorDataList], axis=1)
+
+    mean = numpy.mean(all_data, axis=1, keepdims=True)
+    std = numpy.std(all_data, axis=1, keepdims=True)
+
+    std[std == 0] = 1.0
+
+    for sd in sensorDataList:
+        sd.data = (sd.data - mean) / std
+
+    return sensorDataList
+
+
 def rangeNorm(sensorData: RawSensorData, dataMin: ndarray, dataMax: ndarray,
               rangeMin: float = 0, rangeMax: float = 1) -> RawSensorData:
     sensorData.data = rangeMin + (sensorData.data - dataMin) * (rangeMax - rangeMin) / (dataMax - dataMin)
