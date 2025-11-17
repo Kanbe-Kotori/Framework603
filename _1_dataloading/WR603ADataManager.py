@@ -21,7 +21,7 @@ class WR603DataStructure:
         # Sampling frequency, 100Hz for all samples
         self.frequency: int = 100
         # Fault type, which can be 1 for Flange loosening, 2 for Roller missing,
-        # 3 for Motor gear wear, 4 for Spring degradation, and 5 for Suspension loosening.
+        # 3 for Roller wear, 4 for Spring degradation, and 5 for Suspension loosening.
         self.faultType: int = -1
         # Dict of vibration signal data.
         self.dictData: Dict[str, ndarray] = dict()
@@ -210,9 +210,9 @@ if __name__ == '__main__':
     for pos in numpy.arange(4000, 24000, 4000):
         for ch in range(18):
             slicedData = data.data[ch, pos:pos + 4001]
-            minVal = numpy.min(slicedData, keepdims=True)
-            maxVal = numpy.max(slicedData, keepdims=True)
-            slicedData = 2 * (slicedData - minVal) / (maxVal - minVal + 1e-8) - 1
+            # minVal = numpy.min(slicedData, keepdims=True)
+            # maxVal = numpy.max(slicedData, keepdims=True)
+            # slicedData = 2 * (slicedData - minVal) / (maxVal - minVal + 1e-8) - 1
 
             W.singleSensor(slicedData, './vis_603a_18/{}'.format(pos), str(ch), colors[ch], False)
 

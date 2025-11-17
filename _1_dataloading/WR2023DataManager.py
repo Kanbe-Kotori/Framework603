@@ -185,6 +185,39 @@ def dataClean(sensorData: RawSensorData, printInfo=False, doClean=True) -> RawSe
     return sensorData
 
 
+def simpleDataset(trainNum=1500, testNum=500, dataLen=128, seed=19260817):
+    import _2_preprocessing.Normalization as N
+    import _2_preprocessing.MovingWindow as MW
+    from GenericDataStructures import WindowedSensorData
+
+    numpy.random.seed(seed)
+
+    _trainData = []
+
+    _trainDataRaw = [serialize(dataTrain) for dataTrain in readTrain()]
+    _testData = [serialize(dataTest) for dataTest in readTest()]
+
+    _trainDataRaw, dataMin, dataMax = N.rangeNormAll(_trainDataRaw, -1, 1)
+    _testData = [N.rangeNorm(t, dataMin, dataMax, -1, 1) for t in _testData]
+    _testData = [MW.fixedNumber(t, dataLen, testNum) for t in _testData]
+
+    temp7 = None
+    for dataRaw in _trainDataRaw:
+        if dataRaw.label == 7:
+            if temp7 is None:
+                temp7 = dataRaw
+                continue
+            else:
+                dataRaw.data = numpy.concatenate((dataRaw.data, temp7.data), axis=1)
+
+        dataMW = MW.fixedNumber(dataRaw, dataLen, trainNum)
+        numpy.random.shuffle(dataMW.data)
+        dataTrain = WindowedSensorData(dataMW.data[:trainNum], dataRaw.label)
+        _trainData.append(dataTrain)
+
+    return _trainData, _testData
+
+
 if __name__ == '__main__':
     # Read all train data
     # datas = readTrain()
