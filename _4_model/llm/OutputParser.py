@@ -2,7 +2,9 @@ import os
 import re
 import numpy as np
 
-listSensor = ['v1', 'v2', 'v3', 'v4', 'u1', 'u2', 'u3', 'u4', 'i1', 'i2', 'i3', 'i4', 'ax', 'ay', 'az', 'wx', 'wy', 'wz']
+# listSensor = ['v1', 'v2', 'v3', 'v4', 'u1', 'u2', 'u3', 'u4', 'i1', 'i2', 'i3', 'i4', 'ax', 'ay', 'az', 'wx', 'wy', 'wz']
+listSensor = ['v1', 'v2', 'v3', 'u1', 'u2', 'u3', 'i1', 'i2', 'i3', 'wx', 'wy', 'wz', 'ax', 'ay', 'az']
+# listSensor = ['v1', 'v2', 'v3', 'v4', 'E1', 'E2', 'E3', 'E4', 'T1', 'T2', 'T3', 'T4', 'ax', 'ay', 'az', 'wx', 'wy', 'wz']
 sensorIdx = {node: idx for idx, node in enumerate(listSensor)}
 regex = r'\[\s*\(([^,]+),\s*([^\)]+)\)\s*(?:,\s*\(([^,]+),\s*([^\)]+)\))*\s*\]'
 
@@ -40,7 +42,7 @@ def readTxt(_filePath):
             try:
                 currIdx = int(line.split(":")[0].strip())
             except ValueError:
-                raise ValueError(f"Invalid index found in the line: {line}")
+                raise ValueError(f"Invalid index before {prevIdx} found in the line: {line}")
             if currIdx != prevIdx + 1:
                 raise ValueError(f"Index error: Expected {prevIdx + 1} but found {currIdx}.")
             prevIdx = currIdx
@@ -55,8 +57,7 @@ def readTxt(_filePath):
             except ValueError as e:
                 raise ValueError(f"Error processing adjacency list in index {currIdx}: {adjStr} \n {e}")
 
-            # matrix = np.zeros((18, 18), dtype=int)
-            matrix = np.eye(18, dtype=int)
+            matrix = np.eye(len(listSensor), dtype=int)
             for node1, node2 in adjList:
                 matrix[node1, node2] = 1
                 matrix[node2, node1] = 1
@@ -67,8 +68,24 @@ def readTxt(_filePath):
     return np.array(listAllAdj)
 
 
+def removeBlankLines(folderPath):
+    for filename in os.listdir(folderPath):
+        if filename.endswith(".txt"):
+            file_path = os.path.join(folderPath, filename)
+
+            with open(file_path, 'r', encoding='utf-8') as f:
+                lines = f.readlines()
+
+            cleaned_lines = [line for line in lines if line.strip()]
+
+            with open(file_path, 'w', encoding='utf-8') as f:
+                f.writelines(cleaned_lines)
+
+            print(f"finish delete empty lines in：{filename}")
+
+
 if __name__ == "__main__":
-    parentPath = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v1c/no_prior'
+    parentPath = 'llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6-WR607B/prior'
     txtFiles = [f for f in os.listdir(parentPath) if f.endswith('.txt')]
 
     for file in txtFiles:

@@ -2,59 +2,37 @@ import os
 import numpy
 import torch
 import torch.nn as nn
+from torch_geometric.nn import GCNConv
 
 
 class GCN(nn.Module):
     def __init__(self, inChannel, outChannel):
         super(GCN, self).__init__()
-        self.theta = nn.Parameter(torch.FloatTensor(inChannel, outChannel))
-        stdV = 1. / numpy.sqrt(self.theta.shape[1])
-        self.theta.data.uniform_(-stdV, stdV)
+        self.conv = GCNConv(inChannel, outChannel)
 
     def forward(self, x, matrix):
         """
-        :param x: [BatchSize, Node, Length, Channel(Diff)]
-        :return: [BatchSize, Node, Length, Channel]
-        """
-        x = torch.einsum("bij,bjlm->bilm", matrix, x)
-        x = nn.functional.relu(torch.matmul(x, self.theta))
-        return x
-
-
-class GAT(nn.Module):
-    def __init__(self, inChannel, outChannel):
-        super(GAT, self).__init__()
-        self.inChannel = inChannel
-        self.outChannel = outChannel
-        self.W = nn.Parameter(torch.Tensor(inChannel, outChannel))
-        self.attn = nn.Parameter(torch.Tensor(2 * outChannel, 1))
-
-        stdv = 1. / (self.outChannel ** 0.5)
-        self.W.data.uniform_(-stdv, stdv)
-        self.attn.data.uniform_(-stdv, stdv)
-
-    def forward(self, x, matrix=None):
-        """
-        :param x: [BatchSize, Node, Length, Channel]
-        :param matrix: [BatchSize, Node, Node]
-        :return: [BatchSize, Node, Length, outChannel]
+        x: [B, N, L, C]
+        matrix: [B, N, N]
+        return: [B, N, L, outChannel]
         """
         B, N, L, C = x.shape
 
-        h = torch.matmul(x, self.W)  # [B, N, L, C]
-        h_i = h.unsqueeze(2).repeat(1, 1, N, 1, 1)   # [B, N, N, L, C]
-        h_j = h.unsqueeze(1).repeat(1, N, 1, 1, 1)   # [B, N, N, L, C]
-        attn_input = torch.cat([h_i, h_j], dim=-1)   # [B, N, N, L, C]
-        e = nn.functional.leaky_relu(torch.matmul(attn_input, self.attn).squeeze(-1))  # [B, N, N, T]
+        x = x.permute(0, 2, 1, 3).reshape(B * L, N, C)  # [B, N, L, C] -> [B*L, N, C]
 
-        if matrix is not None:
-            e = e.masked_fill(matrix.unsqueeze(-1) == 0, float('-inf'))
+        outputs = []
+        for i in range(B * L):
+            xi = x[i]  # [N, C]
+            adj = matrix[i // L]
+            edge_index = adj.nonzero().t().contiguous()
+            yi = self.conv(xi, edge_index)  # [N, outChannel]
+            yi = torch.relu(yi)
+            outputs.append(yi)
 
-        alpha = nn.functional.softmax(e, dim=2)  # [B, N, N, T]
-        out = torch.einsum('bijn,bjnd->bind', alpha, h)  # [B, N, T, outC]
-        out = nn.functional.relu(out)
+        y = torch.stack(outputs, dim=0)  # [B*L, N, outC]
+        y = y.reshape(B, L, N, -1).permute(0, 2, 1, 3)  # [B, N, L, outC]
 
-        return out
+        return y
 
 
 class MPNN(nn.Module):
@@ -80,28 +58,53 @@ class MPNN(nn.Module):
         return nn.functional.relu(output)
 
 
-class CNNBlock(nn.Module):
+class ModernBlock(nn.Module):
     def __init__(self, kernelSize, channel, length, numNode=18, ratio=4, drop=0.1):
-        super(CNNBlock, self).__init__()
+        super(ModernBlock, self).__init__()
         padding = (kernelSize - 1) // 2
 
-        self.cnn = nn.Sequential(
-            nn.Conv2d(channel, channel * ratio, (1, kernelSize), padding=(0, padding)),
-            nn.BatchNorm2d(channel * ratio),
+        self.dw = nn.Conv2d(channel, channel, (1, kernelSize), padding=(0, padding), groups=channel)
+        # self.dw = nn.Conv1d(channel, channel, kernelSize, padding=padding, groups=channel)
+        self.bn = nn.BatchNorm1d(channel)
+        self.ln = nn.LayerNorm([channel, numNode, length])
+
+        self.ffn1 = nn.Sequential(
+            nn.Conv1d(numNode * channel, numNode * channel * ratio, 1, 1, 0, groups=numNode),
             nn.GELU(),
             nn.Dropout(drop),
-            nn.Conv2d(channel * ratio, channel, (1, kernelSize), padding=(0, padding)),
-            nn.BatchNorm2d(channel),
+            nn.Conv1d(numNode * channel * ratio, numNode * channel, 1, 1, 0, groups=numNode),
+            nn.Dropout(drop)
+        )
+
+        self.ffn2 = nn.Sequential(
+            nn.Conv1d(numNode * channel, numNode * channel * ratio, 1, 1, 0, groups=channel),
             nn.GELU(),
+            nn.Dropout(drop),
+            nn.Conv1d(numNode * channel * ratio, numNode * channel, 1, 1, 0, groups=channel),
             nn.Dropout(drop)
         )
 
     def forward(self, x):
         xRes = x
+        B, N, C, L = x.shape
         x = x.permute(0, 2, 1, 3)  # [B, C, N, L]
-        x = self.cnn(x)
+        x = self.dw(x)
         x = x.permute(0, 2, 1, 3)  # [B, N, C, L]
-        # x = x + xRes
+        x = x.reshape(B * N, C, L)
+        x = self.bn(x)
+        x = x.reshape(B, N, C, L)
+        x = x.reshape(B, N * C, L)
+
+        x = self.ffn1(x)
+        x = x.reshape(B, N, C, L)
+        x = x.permute(0, 2, 1, 3)
+        x = x.reshape(B, C * N, L)
+
+        x = self.ffn2(x)
+        x = x.reshape(B, C, N, L)
+        x = x.permute(0, 2, 1, 3)
+
+        x = xRes + x
         return x
 
 
@@ -111,10 +114,9 @@ class GraphFormerBlock(nn.Module):
     """
     def __init__(self, inChannel, outChannel, numNode, length, kernelSize=3):
         super(GraphFormerBlock, self).__init__()
-        # self.sBlock = GCN(inChannel, outChannel)
-        # self.sBlock = GAT(inChannel, outChannel)
-        self.sBlock = MPNN(inChannel, outChannel, k=1)
-        self.tBlock = CNNBlock(kernelSize, channel=outChannel, length=length)
+        self.sBlock = GCN(inChannel, outChannel)
+        # self.sBlock = MPNN(inChannel, outChannel, k=1)
+        self.tBlock = ModernBlock(kernelSize, channel=outChannel, length=length, numNode=numNode)
         self.bn = nn.BatchNorm2d(numNode)
         self.residual = nn.Identity()
         if inChannel != outChannel:
@@ -151,17 +153,18 @@ class GraphFormerBlock(nn.Module):
 class TestModel(nn.Module):
     def __init__(self, numNode, inChannel, numClass, length=128):
         super(TestModel, self).__init__()
-        self.conv1 = nn.Sequential(
-            nn.Conv2d(inChannel, 16, (1, 7), padding=(0, 3)),
-            nn.BatchNorm2d(16),
-            nn.ReLU(),
-            nn.Conv2d(16, 32, (1, 3), padding=(0, 1)),
-            nn.BatchNorm2d(32),
-            nn.ReLU()
-        )
-        self.block = GraphFormerBlock(32, 32, numNode, length, kernelSize=31)
+        self.numNode = numNode
+        # self.conv1 = nn.Sequential(
+        #     nn.Conv2d(inChannel, 16, (1, 7), padding=(0, 3)),
+        #     nn.BatchNorm2d(16),
+        #     nn.ReLU(),
+        #     nn.Conv2d(16, 32, (1, 3), padding=(0, 1)),
+        #     nn.BatchNorm2d(32),
+        #     nn.ReLU()
+        # )
+        self.block = GraphFormerBlock(1, 32, numNode, length, kernelSize=31)
 
-        self.lstm = nn.LSTM(input_size=18*32, hidden_size=64, num_layers=2, bidirectional=True, batch_first=True)
+        self.lstm = nn.LSTM(input_size=self.numNode*32, hidden_size=64, num_layers=2, bidirectional=True, batch_first=True)
         self.pooling = lambda x, dim: torch.mean(x, dim)
 
         self.fc = nn.Linear(128, 512)
@@ -189,16 +192,19 @@ class TestModel(nn.Module):
         x = x.permute(0, 2, 3, 1)
         x = self.block(x, matrix)
 
-        x = x.permute([0, 2, 3, 1]).reshape([x.shape[0], -1, 18 * 32])
+        x = x.permute([0, 2, 3, 1]).reshape([x.shape[0], -1, self.numNode * 32])
         x, _ = self.lstm(x)
         x = self.pooling(x, dim=1)
         # x = x[:, -1, :]
+
         z = self.fc(x)
         return z
 
 
 if __name__ == '__main__':
     import _1_dataloading.WR603ADataManager as WR603A
+    import _1_dataloading.ToyCarDataManager as T
+    import _1_dataloading.WR2021DataManager as WR2021
     import _2_preprocessing.Normalization as N
     import _2_preprocessing.MovingWindow as MW
     import _2_preprocessing.Difference as D
@@ -209,12 +215,17 @@ if __name__ == '__main__':
 
     GPU: bool = torch.cuda.is_available()
 
-    fullData = [WR603A.serialize(data) for data in WR603A.readAll()]
+    # fullData = [WR603A.serialize(data) for data in WR603A.readAll()]
+    # fullData = [T.serialize(data) for data in T.readAll()]
+    fullData = [WR2021.serialize(data) for data in WR2021.readAll()]
+    # normalizedData = [N.zNorm(data) for data in fullData]
+    # normalizedData = N.zNormAll(fullData)
     normalizedData, dataMin, dataMax = N.rangeNormAll(fullData, -1, 1)
 
     # random split
-    samples = [MW.noOverLap(nData, 128, 0, 0.7) + MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
+    # samples = [MW.noOverLap(nData, 128, 0, 0.7) + MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
     # samples = [D.nOrderDiff(w, 4) for w in samples]
+    samples = [MW.noOverLap(nData, 128, 0, 1) for nData in normalizedData]
 
     trainDataset = Dataset.Dataset1DWithMetadata()
     testDataset = Dataset.Dataset1DWithMetadata()
@@ -224,12 +235,12 @@ if __name__ == '__main__':
         # testMetaFile = './pearson_output/0.5/test_{}.npy'.format(label)
         # trainMetaFile = './fixed_output/prior2/train_{}.npy'.format(label)
         # testMetaFile = './fixed_output/prior2/test_{}.npy'.format(label)
-        trainMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/train_{}.npy'.format(label)
-        testMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/test_{}.npy'.format(label)
-        fullMetaData = numpy.vstack((numpy.load(trainMetaFile), numpy.load(testMetaFile)))
+        # trainMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/train_{}.npy'.format(label)
+        # testMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/test_{}.npy'.format(label)
+        # fullMetaData = numpy.vstack((numpy.load(trainMetaFile), numpy.load(testMetaFile)))
         # fullMetaData = G.degreeNormAll(fullMetaData)
-        # fullMetaData = numpy.ones([800, 18, 18])
-        # fullMetaData = numpy.tile(WR603A.getAdjMatrix(), [1405, 1, 1])
+        fullMetaData = numpy.ones([len(sample.data), 18, 18])
+        # fullMetaData = numpy.tile(T.getAdjMatrix(), [len(sample.data), 1, 1])
         dataset = Dataset.SDHandler(sample, fullMetaData)
         train, test = Dataset.split(dataset, 0.7, seed=19260817)
         trainDataset = Dataset.merge(trainDataset, train)
@@ -298,7 +309,7 @@ if __name__ == '__main__':
             #     print('loss: {:.3f}'.format(lossCount))
             scheduler.step()
 
-        filePath = './result/model/GraphFormerV2_ablation'
+        filePath = './result/model/GraphFormerV2'
         fileName = os.path.join(filePath, '{}.pkl'.format(times))
         if not os.path.exists(filePath):
             os.makedirs(filePath)

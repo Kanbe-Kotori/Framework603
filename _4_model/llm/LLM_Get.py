@@ -28,12 +28,14 @@ silicon = OpenAI(
     base_url="https://api.siliconflow.cn/v1",
 )
 
-with open('prompting_v6_mi.txt', 'r', encoding='utf-8') as file:
+with open('prompting_v6_Omni.txt', 'r', encoding='utf-8') as file:
     prompt = file.read()
 
 
 def edge2ndarray(edgeStr):
-    nodes = ['v1', 'v2', 'v3', 'v4', 'u1', 'u2', 'u3', 'u4', 'i1', 'i2', 'i3', 'i4', 'ax', 'ay', 'az', 'wx', 'wy', 'wz']
+    # nodes = ['v1', 'v2', 'v3', 'v4', 'u1', 'u2', 'u3', 'u4', 'i1', 'i2', 'i3', 'i4', 'ax', 'ay', 'az', 'wx', 'wy', 'wz']
+    nodes = ['v1', 'v2', 'v3', 'u1', 'u2', 'u3', 'i1', 'i2', 'i3', 'wx', 'wy', 'wz', 'ax', 'ay', 'az']
+    # nodes = ['v1', 'v2', 'v3', 'v4', 'E1', 'E2', 'E3', 'E4', 'T1', 'T2', 'T3', 'T4', 'ax', 'ay', 'az', 'wx', 'wy', 'wz']
     edgePairs = re.findall(r'\((\w+),\s*(\w+)\)', edgeStr)
     adjMatrix = numpy.zeros((len(nodes), len(nodes)), dtype=int)
     for x, y in edgePairs:
@@ -48,12 +50,13 @@ def edge2ndarray(edgeStr):
     return adjMatrix
 
 
-def matrix2str(matrix: ndarray):
-    listSensor = ['v1', 'v2', 'v3', 'v4', 'u1', 'u2', 'u3', 'u4', 'i1', 'i2', 'i3', 'i4',
-                  'ax', 'ay', 'az', 'wx', 'wy', 'wz']
+def matrix2str(matrix: ndarray, numNode=18):
+    # listSensor = ['v1', 'v2', 'v3', 'v4', 'u1', 'u2', 'u3', 'u4', 'i1', 'i2', 'i3', 'i4', 'ax', 'ay', 'az', 'wx', 'wy', 'wz']
+    listSensor = ['v1', 'v2', 'v3', 'u1', 'u2', 'u3', 'i1', 'i2', 'i3', 'wx', 'wy', 'wz', 'ax', 'ay', 'az']
+    # listSensor = ['v1', 'v2', 'v3', 'v4', 'E1', 'E2', 'E3', 'E4', 'T1', 'T2', 'T3', 'T4', 'ax', 'ay', 'az', 'wx', 'wy', 'wz']
     outStr = ''
-    for i in range(17):
-        for j in range(i+1, 18):
+    for i in range(numNode-1):
+        for j in range(i + 1, numNode):
             outStr += '({},{})={:.2f}, '.format(listSensor[i], listSensor[j], matrix[i][j])
     return outStr[:-2]
 
@@ -146,34 +149,38 @@ def chat_silicon(pearson: str):
 
 if __name__ == '__main__':
     import _1_dataloading.WR603ADataManager as WR603A
+    import _1_dataloading.WR607BDataManager as WR607B
+    import _1_dataloading.WR2023DataManager as WR2023
     import _2_preprocessing.Normalization as N
     import _2_preprocessing.MovingWindow as MW
     import _3_processing.Correlation as C
     import numpy
 
-    fullData = [WR603A.serialize(data) for data in WR603A.readAll()]
-    normalizedData, _ = N.scaleNormAll(fullData)
+    rawData = WR607B.readAll()
+    fullData = [WR607B.serialize(data) for data in rawData]
+    # fullData = [WR603A.serialize(data) for data in WR603A.readAll()]
+    # normalizedData, _ = N.scaleNormAll(fullData)
+    normalizedData = N.zNormAll(fullData)
+    allSamples = [MW.noOverLap(nData, 128, 0, 1) for nData in normalizedData]
 
-    trainSamples = [MW.noOverLap(nData, 128, 0, 0.7) for nData in normalizedData]
-    testSamples = [MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
+    # trainSamples = [MW.noOverLap(nData, 128, 0, 0.7) for nData in normalizedData]
+    # testSamples = [MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
+    # trainSamples, testSamples = WR2023.simpleDataset()
 
-    for samples in trainSamples:
-        filePath = 'llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6-mi/prior'
+    for samples in allSamples:
+        filePath = 'llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6-WR607B/prior'
         if not os.path.exists(filePath):
             os.makedirs(filePath)
-        fileName = filePath + '/train_{}_temp.txt'.format(samples.label)
+        fileName = filePath + '/{}.txt'.format(samples.label)
         for idx, data in enumerate(samples.data):
-            if samples.label != 5: continue
-            if idx not in [696, 713, 727, 733, 734, 742, 744, 749, 753, 755, 762, 764, 769, 772, 774, 777, 778, 781, 784, 786, 787, 789, 791, 793, 794, 795]: continue
+            # if samples.label != 5: continue
+            # if idx != 828: continue
             try:
                 print('requesting label {} idx {}...'.format(samples.label, idx))
                 pearson = C.pearson(data)
-                mi = C.mi(data, n_neighbors=3)
-                pStr = matrix2str(pearson)
-                mStr = matrix2str(mi)
-                allStr = "pearson:\n{}\nmutual information:\n{}".format(pStr, mStr)
+                pStr = matrix2str(pearson, numNode=15)
                 print('chat input: ')
-                print(allStr)
+                print(pStr)
                 output = chat_silicon(pStr)
                 print('chat output: ')
                 print(output)

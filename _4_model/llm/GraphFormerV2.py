@@ -139,7 +139,7 @@ class GraphFormerBlock(nn.Module):
         # self.sBlock = GCN(inChannel, outChannel)
         # self.sBlock = GAT(inChannel, outChannel)
         self.sBlock = MPNN(inChannel, outChannel, k=1)
-        self.tBlock = ModernBlock(kernelSize, channel=outChannel, length=length)
+        self.tBlock = ModernBlock(kernelSize, channel=outChannel, length=length, numNode=numNode)
         self.bn = nn.BatchNorm2d(numNode)
         self.residual = nn.Identity()
         if inChannel != outChannel:
@@ -176,6 +176,7 @@ class GraphFormerBlock(nn.Module):
 class TestModel(nn.Module):
     def __init__(self, numNode, inChannel, numClass, length=128):
         super(TestModel, self).__init__()
+        self.numNode = numNode
         self.conv1 = nn.Sequential(
             nn.Conv2d(inChannel, 16, (1, 7), padding=(0, 3)),
             nn.BatchNorm2d(16),
@@ -186,7 +187,7 @@ class TestModel(nn.Module):
         )
         self.block = GraphFormerBlock(32, 32, numNode, length, kernelSize=31)
 
-        self.lstm = nn.LSTM(input_size=18*32, hidden_size=64, num_layers=2, bidirectional=True, batch_first=True)
+        self.lstm = nn.LSTM(input_size=self.numNode*32, hidden_size=64, num_layers=2, bidirectional=True, batch_first=True)
         self.pooling = lambda x, dim: torch.mean(x, dim)
 
         self.fc = nn.Linear(128, 512)
@@ -214,16 +215,19 @@ class TestModel(nn.Module):
         x = x.permute(0, 2, 3, 1)
         x = self.block(x, matrix)
 
-        x = x.permute([0, 2, 3, 1]).reshape([x.shape[0], -1, 18 * 32])
+        x = x.permute([0, 2, 3, 1]).reshape([x.shape[0], -1, self.numNode * 32])
         x, _ = self.lstm(x)
         x = self.pooling(x, dim=1)
         # x = x[:, -1, :]
+
         z = self.fc(x)
         return z
 
 
 if __name__ == '__main__':
     import _1_dataloading.WR603ADataManager as WR603A
+    import _1_dataloading.ToyCarDataManager as T
+    import _1_dataloading.WR2021DataManager as WR2021
     import _2_preprocessing.Normalization as N
     import _2_preprocessing.MovingWindow as MW
     import _2_preprocessing.Difference as D
@@ -234,12 +238,17 @@ if __name__ == '__main__':
 
     GPU: bool = torch.cuda.is_available()
 
-    fullData = [WR603A.serialize(data) for data in WR603A.readAll()]
+    # fullData = [WR603A.serialize(data) for data in WR603A.readAll()]
+    # fullData = [T.serialize(data) for data in T.readAll()]
+    fullData = [WR2021.serialize(data) for data in WR2021.readAll()]
+    # normalizedData = [N.zNorm(data) for data in fullData]
+    # normalizedData = N.zNormAll(fullData)
     normalizedData, dataMin, dataMax = N.rangeNormAll(fullData, -1, 1)
 
     # random split
-    samples = [MW.noOverLap(nData, 128, 0, 0.7) + MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
+    # samples = [MW.noOverLap(nData, 128, 0, 0.7) + MW.noOverLap(nData, 128, 0.7, 1) for nData in normalizedData]
     # samples = [D.nOrderDiff(w, 4) for w in samples]
+    samples = [MW.noOverLap(nData, 128, 0, 1) for nData in normalizedData]
 
     trainDataset = Dataset.Dataset1DWithMetadata()
     testDataset = Dataset.Dataset1DWithMetadata()
@@ -249,12 +258,12 @@ if __name__ == '__main__':
         # testMetaFile = './pearson_output/0.5/test_{}.npy'.format(label)
         # trainMetaFile = './fixed_output/prior2/train_{}.npy'.format(label)
         # testMetaFile = './fixed_output/prior2/test_{}.npy'.format(label)
-        trainMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/train_{}.npy'.format(label)
-        testMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/test_{}.npy'.format(label)
-        fullMetaData = numpy.vstack((numpy.load(trainMetaFile), numpy.load(testMetaFile)))
+        # trainMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/train_{}.npy'.format(label)
+        # testMetaFile = './llm_output/silicon-Qwen2.5-7B-Instruct-prompt-v6/prior/test_{}.npy'.format(label)
+        # fullMetaData = numpy.vstack((numpy.load(trainMetaFile), numpy.load(testMetaFile)))
         # fullMetaData = G.degreeNormAll(fullMetaData)
-        # fullMetaData = numpy.ones([800, 18, 18])
-        # fullMetaData = numpy.tile(WR603A.getAdjMatrix(), [1405, 1, 1])
+        fullMetaData = numpy.ones([len(sample.data), 18, 18])
+        # fullMetaData = numpy.tile(T.getAdjMatrix(), [len(sample.data), 1, 1])
         dataset = Dataset.SDHandler(sample, fullMetaData)
         train, test = Dataset.split(dataset, 0.7, seed=19260817)
         trainDataset = Dataset.merge(trainDataset, train)
