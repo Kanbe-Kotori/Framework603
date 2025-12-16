@@ -27,7 +27,6 @@ def train(_matrix, _dataloader, _modelDir, startFromMid=None):
     logFile = open('./logs/log_{}.txt'.format(startTime.strftime('%Y-%m-%d_%H-%M-%S')), mode='a+')
     logFile.write('start time:' + str(startTime) + '\n')
 
-    # unetModel = GraphModels.GAE(diffusionSteps, _matrix).to(device)
     unetModel = SGDiff_Noise.GSAttnUNet(diffusionSteps, _matrix).to(device)
     if startFromMid is not None:
         _modelPath = os.path.join(_modelDir, startFromMid)
@@ -111,11 +110,11 @@ if __name__ == '__main__':
         # for i, img in enumerate(singleFaultSample.data):
         #     Wave.multiSensor(img, sampleDir, "{}".format(i))
 
-        # train(adjMatrix, dataloader, modelDir)
-        # samplePath = os.path.join(sampleDir, 'samples.npy')
-        # modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
-        # genSample = sample(adjMatrix, modelPath, 500)
-        # numpy.save(samplePath, genSample)
+        train(adjMatrix, dataloader, modelDir)
+        samplePath = os.path.join(sampleDir, 'samples.npy')
+        modelPath = os.path.join(modelDir, 'ckpt_{}_.pt'.format(epochs))
+        genSample = sample(adjMatrix, modelPath, 500)
+        numpy.save(samplePath, genSample)
 
     # GAN train / GAN test
     genSamples = []

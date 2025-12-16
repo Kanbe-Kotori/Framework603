@@ -1,7 +1,6 @@
 import copy
 import os
-from typing import Union
-
+from typing import Optional
 import torch
 
 import _1_dataloading.WR603RDataManager as WR603R
@@ -20,6 +19,7 @@ def expandModel(oldModel, n: int, freezeOld=False):
     Clone and expand oldModel
     :param oldModel: must have "output" layer
     :param n: new class num
+    :param freezeOld: TODO not tested, maybe bug
     :return: newModel
     """
     newModel = copy.deepcopy(oldModel)
@@ -37,8 +37,8 @@ def expandModel(oldModel, n: int, freezeOld=False):
     return newModel
 
 
-def stageTrain(dataset: Dataset.Dataset1D, oldModel: Union[torch.nn.Module, None], newModel: torch.nn.Module,
-               epochs: int = 300, T=2, ratio=5):
+def stageTrain(dataset: Dataset.Dataset1D, oldModel: Optional[torch.nn.Module], newModel: torch.nn.Module,
+               epochs: int = 300, T=5, ratio=20, lr=0.001):
     print(dataset.count())
     dataloader = dataset.getLoader(64)
     if oldModel is not None:
@@ -47,8 +47,8 @@ def stageTrain(dataset: Dataset.Dataset1D, oldModel: Union[torch.nn.Module, None
 
     ceLoss = torch.nn.CrossEntropyLoss()
     kdLoss = torch.nn.KLDivLoss(reduction="batchmean")
-    optimizer = torch.optim.Adam(newModel.parameters(), lr=0.001, weight_decay=5e-4)
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [80, 160, 240], gamma=0.5)
+    optimizer = torch.optim.Adam(newModel.parameters(), lr=lr, weight_decay=5e-4)
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [int(epochs*0.25), int(epochs*0.5), int(epochs*0.75)], gamma=0.5)
 
     if GPU:
         if oldModel is not None:
@@ -73,7 +73,7 @@ def stageTrain(dataset: Dataset.Dataset1D, oldModel: Union[torch.nn.Module, None
                     torch.softmax(score / T, dim=1)
                 ) * (T * T)
             else:
-                loss2 = torch.tensor(0).cuda()
+                loss2 = torch.tensor(0.).cuda() if GPU else torch.tensor(0.)
             loss = loss1 + ratio * loss2
             loss.backward()
             optimizer.step()
@@ -83,7 +83,7 @@ def stageTrain(dataset: Dataset.Dataset1D, oldModel: Union[torch.nn.Module, None
             lossCount2 += loss2.item()
         if epoch % 10 == 0:
             print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(dataset)))
-            print('loss: {:.3f}+{:.3f}'.format(lossCount1, lossCount2))
+            print('loss: {:.3f}+{:.3f}'.format(lossCount1, lossCount2 * ratio))
         scheduler.step()
 
     return newModel
@@ -143,21 +143,22 @@ if __name__ == '__main__':
     # stage3DatasetTest = Dataset.merge(stage2DatasetTest, stage3DatasetTest)
     # stage4DatasetTest = Dataset.merge(stage3DatasetTest, stage4DatasetTest)
 
-    for times in range(10):
+    for times in range(1):
         filePath = './result/model/lwf-stdgcn/{}'.format(times)
         if not os.path.exists(filePath):
             os.makedirs(filePath)
 
         print("stage1 start")
         stage1model = STDGCN.STDGCN(18, 5, 5, WR603R.getAdjMatrix())
-        stage1model = stageTrain(stage1DatasetTrain, None, stage1model)
+        # stage1model = stageTrain(stage1DatasetTrain, None, stage1model)
+        stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
         print("stage1 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage1model)))
-        torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
+        # torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
 
         print("stage2 start")
         stage2model = expandModel(stage1model, 2)
-        stage2model = stageTrain(stage2DatasetTrain, stage1model, stage2model)
+        stage2model = stageTrain(stage2DatasetTrain, stage1model, stage2model, epochs=100, ratio=20)
         print("stage2 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage2model)))
         print('stage2 data test correct rate: {:.2f}%'.format(stageTest(stage2DatasetTest, stage2model)))
@@ -165,7 +166,7 @@ if __name__ == '__main__':
 
         print("stage3 start")
         stage3model = expandModel(stage2model, 2)
-        stage3model = stageTrain(stage3DatasetTrain, stage2model, stage3model)
+        stage3model = stageTrain(stage3DatasetTrain, stage2model, stage3model, epochs=100, ratio=30)
         print("stage3 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage3model)))
         print('stage2 data test correct rate: {:.2f}%'.format(stageTest(stage2DatasetTest, stage3model)))
@@ -174,7 +175,7 @@ if __name__ == '__main__':
 
         print("stage4 start")
         stage4model = expandModel(stage3model, 2)
-        stage4model = stageTrain(stage4DatasetTrain, stage3model, stage4model)
+        stage4model = stageTrain(stage4DatasetTrain, stage3model, stage4model, epochs=100, ratio=40)
         print("stage4 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage4model)))
         print('stage2 data test correct rate: {:.2f}%'.format(stageTest(stage2DatasetTest, stage4model)))

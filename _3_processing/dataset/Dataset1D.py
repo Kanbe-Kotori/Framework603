@@ -5,7 +5,7 @@ import torch
 import torch.utils.data as data
 from numpy import ndarray
 from GenericDataStructures import WindowedSensorData, DiffedSensorData
-from typing import List, Tuple, Union
+from typing import List, Tuple, Union, Dict
 
 
 class Dataset1D(data.Dataset):
@@ -57,6 +57,19 @@ class Dataset1D(data.Dataset):
     def getLabels(self):
         labels = [label for _, label in self.listData]
         return set(labels)
+
+    def getDataByClass(self) -> Dict[int, torch.Tensor]:
+        dataDict = {}
+
+        for feature, label in self.listData:
+            if label not in dataDict:
+                dataDict[label] = []
+            dataDict[label].append(feature)
+
+        for label in dataDict:
+            dataDict[label] = torch.stack(dataDict[label], dim=0)
+
+        return dataDict
 
 
 def merge(dataset1: Dataset1D, dataset2: Dataset1D) -> Dataset1D:
@@ -141,10 +154,12 @@ class NDArrayHandler(Dataset1D):
         """
         super().__init__()
         for array, label in listData:
-            assert array.ndim == 2 or array.ndim == 3
-            if array.ndim == 2:
-                array = array.reshape([array.shape[0], 1, -1])
+            flag = 0 if multiSampleInArray else 1
+            assert array.ndim + flag in [2, 3]
+
             if multiSampleInArray:
+                if array.ndim == 2:
+                    array = array.reshape([array.shape[0], 1, -1])
                 for _ in range(array.shape[0]):
                     self.listData.append((torch.tensor(array[_], dtype=torch.float), label))
             else:
@@ -171,3 +186,28 @@ class NDArrayHandler2(Dataset1D):
             tensor_x = torch.tensor(x[i], dtype=torch.float)
             tensor_y = int(y[i]) if not isinstance(y[i], (list, tuple, ndarray)) else torch.tensor(y[i])
             self.listData.append((tensor_x, tensor_y))
+
+
+class TensorHandler(Dataset1D):
+    """
+    Use tensor-based moving-window data to generate dataset for 1D signal.
+    """
+
+    def __init__(self, listData: List[Tuple[torch.Tensor, int]], multiSampleInArray=True):
+        """
+        :param listData: list of (tensor, label), where tensor is already a PyTorch Tensor.
+        :param multiSampleInArray: True if each tensor contains multiple samples.
+        """
+        super().__init__()
+
+        for tensor, label in listData:
+            flag = 0 if multiSampleInArray else 1
+            assert tensor.ndim + flag in [2, 3, 4], f"{tensor.ndim} {tensor.shape}"  # 4 -> DiffedData
+
+            if multiSampleInArray:
+                if tensor.ndim == 2:
+                    tensor = tensor.reshape(tensor.shape[0], 1, -1)
+                for i in range(tensor.shape[0]):
+                    self.listData.append((tensor[i].float(), int(label)))
+            else:
+                self.listData.append((tensor.float(), int(label)))

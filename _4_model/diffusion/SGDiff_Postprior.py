@@ -5,8 +5,6 @@ import torch
 import torch.nn as nn
 from torch_geometric.nn import GCNConv, GATConv, GATv2Conv, BatchNorm
 
-import _2_preprocessing.GraphUtils as G
-
 tembDim = 32
 GSUnetFeatures = [32, 64, 96, 128]
 
@@ -120,8 +118,19 @@ class STGATBlock(nn.Module):
         B, N, L, C = t2.shape
         t2 = t2.reshape([-1, C])
 
-        s = self.sBlock(t2, edges)
-        s = s.reshape([B, N, L, -1])
+        s = []
+        for l in range(L):
+            t2l = t2[:, :, l, :]
+            t2l = t2l.reshape(B * N, C)
+
+            out = self.sBlock(t2l, edges)
+            out = nn.functional.relu(out)
+            out = out.view(B, N, -1)  # [B, N, out_channels]
+            s.append(out)
+        s = torch.stack(s, dim=2)
+
+        # s = self.sBlock(t2, edges)
+        # s = s.reshape([B, N, L, -1])
         return s + res.permute(0, 2, 3, 1)
 
 
