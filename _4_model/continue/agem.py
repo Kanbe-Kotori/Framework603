@@ -84,7 +84,7 @@ def stageTrain(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch
         ceLoss.cuda()
 
     if replayData is not None:
-        memoryLoader = Dataset.TensorHandler(replayData).getLoader(len(replayData))
+        memoryLoader = Dataset.TensorHandler(replayData, False).getLoader(len(replayData))
     else:
         memoryLoader = None
 
@@ -146,31 +146,32 @@ def selectExemplars(dataset: Dataset.Dataset1D, k: int, oldExemplars: Optional[L
     classList = sorted(set(newLabels).union(oldLabels))
     numPerClass = k // len(classList)
 
-    exemplarDict: Dict[int, List[torch.Tensor]] = {c: [] for c in classList}
+    exemplarsByClass: Dict[int, List[torch.Tensor]] = {c: [] for c in classList}
+
     if oldExemplars is not None:
-        for tensor, label in oldExemplars:
-            exemplarDict[label].append(tensor[:numPerClass])
+        for feature, label in oldExemplars:
+            exemplarsByClass[label].append(feature)
+        for label in oldLabels:
+            if len(exemplarsByClass[label]) > numPerClass:
+                exemplarsByClass[label] = random.sample(exemplarsByClass[label], numPerClass)
 
-    dataByClass: Dict[int, List[torch.Tensor]] = {c: [] for c in classList}
-    for tensor, label in dataset.listData:
-        dataByClass[label].append(tensor)
+    dataByClass: Dict[int, List[torch.Tensor]] = {c: [] for c in newLabels}
+    for feature, label in dataset.listData:
+        dataByClass[label].append(feature)
 
-    for label in classList:
-        needed = numPerClass - len(exemplarDict[label])
-        if needed <= 0:
-            continue
-
+    for label in newLabels:
+        current = len(exemplarsByClass[label])
+        need = numPerClass - current
         candidates = dataByClass[label]
-        chosen = random.sample(candidates, min(needed, len(candidates)))
-        exemplarDict[label].extend(chosen)
+        if not candidates:
+            continue
+        chosen = random.sample(candidates, min(need, len(candidates)))
+        exemplarsByClass[label].extend(chosen)
 
     result: List[Tuple[torch.Tensor, int]] = []
     for label in classList:
-        if len(exemplarDict[label]) > 0:
-            tensor = torch.stack(exemplarDict[label], dim=0)
-            if tensor.ndim == 5:
-                tensor = tensor.reshape([-1, tensor.shape[2], tensor.shape[3], tensor.shape[4]])
-            result.append((tensor, label))
+        for feat in exemplarsByClass[label]:
+            result.append((feat, label))
 
     return result
 
@@ -238,14 +239,14 @@ if __name__ == '__main__':
         stage1model = STDGCN.STDGCN(18, 5, 5, WR603R.getAdjMatrix())
         # stage1model = stageTrain(stage1DatasetTrain, None, stage1model, epochs=300)
         stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
-        stage1replay = selectExemplars(stage1DatasetTrain, 200, None)
+        stage1replay = selectExemplars(stage1DatasetTrain, 100, None)
         print("stage1 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage1model)))
         # torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
 
         print("stage2 start")
         stage2model = expandModel(stage1model, 2)
-        stage2model = stageTrain(stage2DatasetTrain, stage1replay, stage2model, epochs=200)
+        stage2model = stageTrain(stage2DatasetTrain, stage1replay, stage2model, epochs=100)
         stage2replay = selectExemplars(stage2DatasetTrain, 100, stage1replay)
         print("stage2 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage2model)))
@@ -254,7 +255,7 @@ if __name__ == '__main__':
 
         print("stage3 start")
         stage3model = expandModel(stage2model, 2)
-        stage3model = stageTrain(stage3DatasetTrain, stage2replay, stage3model, epochs=200)
+        stage3model = stageTrain(stage3DatasetTrain, stage2replay, stage3model, epochs=100)
         stage3replay = selectExemplars(stage3DatasetTrain, 100, stage2replay)
         print("stage3 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage3model)))
@@ -264,7 +265,7 @@ if __name__ == '__main__':
 
         print("stage4 start")
         stage4model = expandModel(stage3model, 2)
-        stage4model = stageTrain(stage4DatasetTrain, stage3replay, stage4model, epochs=200)
+        stage4model = stageTrain(stage4DatasetTrain, stage3replay, stage4model, epochs=100)
         stage4replay = selectExemplars(stage4DatasetTrain, 100, stage3replay)
         print("stage4 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage4model)))

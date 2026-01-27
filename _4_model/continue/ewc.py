@@ -17,23 +17,33 @@ GPU: bool = torch.cuda.is_available()
 def expandModel(oldModel, n: int, freezeOld=False):
     """
     Clone and expand oldModel
-    :param oldModel: must have "output" layer
-    :param n: new class num
-    :param freezeOld: TODO not tested, maybe bug
+    :param oldModel: must have "output" layer (nn.Linear)
+    :param n: number of new classes
+    :param freezeOld: whether to freeze old class weights in output layer
     :return: newModel
     """
     newModel = copy.deepcopy(oldModel)
 
     numClassOld = oldModel.output.out_features
-    new_output = torch.nn.Linear(oldModel.output.in_features, numClassOld + n)
+    in_features = oldModel.output.in_features
+
+    new_output = torch.nn.Linear(in_features, numClassOld + n)
+
     with torch.no_grad():
-        new_output.weight[:numClassOld] = oldModel.output.weight
-        new_output.bias[:numClassOld] = oldModel.output.bias
+        new_output.weight[:numClassOld].copy_(oldModel.output.weight)
+        new_output.bias[:numClassOld].copy_(oldModel.output.bias)
+
+    if freezeOld:
+        weight_mask = torch.ones_like(new_output.weight).cuda()
+        bias_mask = torch.ones_like(new_output.bias).cuda()
+
+        weight_mask[:numClassOld] = 0.0
+        bias_mask[:numClassOld] = 0.0
+
+        new_output.weight.register_hook(lambda grad: grad * weight_mask)
+        new_output.bias.register_hook(lambda grad: grad * bias_mask)
 
     newModel.output = new_output
-    if freezeOld:
-        newModel.output.weight[:numClassOld].requires_grad = False
-        newModel.output.bias[:numClassOld].requires_grad = False
     return newModel
 
 

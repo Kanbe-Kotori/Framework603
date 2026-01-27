@@ -17,23 +17,33 @@ GPU: bool = torch.cuda.is_available()
 def expandModel(oldModel, n: int, freezeOld=False):
     """
     Clone and expand oldModel
-    :param oldModel: must have "output" layer
-    :param n: new class num
-    :param freezeOld: TODO not tested, maybe bug
+    :param oldModel: must have "output" layer (nn.Linear)
+    :param n: number of new classes
+    :param freezeOld: whether to freeze old class weights in output layer
     :return: newModel
     """
     newModel = copy.deepcopy(oldModel)
 
     numClassOld = oldModel.output.out_features
-    new_output = torch.nn.Linear(oldModel.output.in_features, numClassOld + n)
+    in_features = oldModel.output.in_features
+
+    new_output = torch.nn.Linear(in_features, numClassOld + n)
+
     with torch.no_grad():
-        new_output.weight[:numClassOld] = oldModel.output.weight
-        new_output.bias[:numClassOld] = oldModel.output.bias
+        new_output.weight[:numClassOld].copy_(oldModel.output.weight)
+        new_output.bias[:numClassOld].copy_(oldModel.output.bias)
+
+    if freezeOld:
+        weight_mask = torch.ones_like(new_output.weight).cuda()
+        bias_mask = torch.ones_like(new_output.bias).cuda()
+
+        weight_mask[:numClassOld] = 0.0
+        bias_mask[:numClassOld] = 0.0
+
+        new_output.weight.register_hook(lambda grad: grad * weight_mask)
+        new_output.bias.register_hook(lambda grad: grad * bias_mask)
 
     newModel.output = new_output
-    if freezeOld:
-        newModel.output.weight[:numClassOld].requires_grad = False
-        newModel.output.bias[:numClassOld].requires_grad = False
     return newModel
 
 
@@ -150,15 +160,15 @@ if __name__ == '__main__':
 
         print("stage1 start")
         stage1model = STDGCN.STDGCN(18, 5, 5, WR603R.getAdjMatrix())
-        # stage1model = stageTrain(stage1DatasetTrain, None, stage1model)
-        stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
+        stage1model = stageTrain(stage1DatasetTrain, None, stage1model)
+        # stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
         print("stage1 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage1model)))
-        # torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
+        torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
 
         print("stage2 start")
         stage2model = expandModel(stage1model, 2)
-        stage2model = stageTrain(stage2DatasetTrain, stage1model, stage2model, epochs=100, ratio=20)
+        stage2model = stageTrain(stage2DatasetTrain, stage1model, stage2model, epochs=100, ratio=2)
         print("stage2 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage2model)))
         print('stage2 data test correct rate: {:.2f}%'.format(stageTest(stage2DatasetTest, stage2model)))
@@ -166,7 +176,7 @@ if __name__ == '__main__':
 
         print("stage3 start")
         stage3model = expandModel(stage2model, 2)
-        stage3model = stageTrain(stage3DatasetTrain, stage2model, stage3model, epochs=100, ratio=30)
+        stage3model = stageTrain(stage3DatasetTrain, stage2model, stage3model, epochs=100, ratio=2)
         print("stage3 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage3model)))
         print('stage2 data test correct rate: {:.2f}%'.format(stageTest(stage2DatasetTest, stage3model)))
@@ -175,7 +185,7 @@ if __name__ == '__main__':
 
         print("stage4 start")
         stage4model = expandModel(stage3model, 2)
-        stage4model = stageTrain(stage4DatasetTrain, stage3model, stage4model, epochs=100, ratio=40)
+        stage4model = stageTrain(stage4DatasetTrain, stage3model, stage4model, epochs=100, ratio=2)
         print("stage4 end")
         print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage4model)))
         print('stage2 data test correct rate: {:.2f}%'.format(stageTest(stage2DatasetTest, stage4model)))
