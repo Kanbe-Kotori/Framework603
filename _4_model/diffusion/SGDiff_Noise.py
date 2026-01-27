@@ -125,7 +125,6 @@ class STGATBlock(nn.Module):
             t2l = t2l.reshape(B * N, C)
 
             out = self.sBlock(t2l, edges, values)
-            out = nn.functional.relu(out)
             out = out.view(B, N, -1)  # [B, N, out_channels]
             s.append(out)
         s = torch.stack(s, dim=2)

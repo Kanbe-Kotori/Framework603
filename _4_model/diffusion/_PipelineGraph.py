@@ -8,7 +8,7 @@ import _1_dataloading.WR2021DataManager as WR2021
 import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 import _4_model.classifier.multichannel.DBL as DBL
-from _4_model.diffusion import GraphModels, Utils, SGDiff_Noise, GenDataset
+from _4_model.diffusion import Utils, SGDiff_Noise, GenDataset
 import _5_sample_analysis.DTW as DTW
 import _6_network_analysis.GAN_train_test as GANTrainTest
 import _6_network_analysis.Accuracy as Acc
@@ -24,6 +24,8 @@ epochs = 4000
 
 def train(_matrix, _dataloader, _modelDir, startFromMid=None):
     startTime = datetime.datetime.now()
+    if not os.path.exists('./logs'):
+        os.makedirs('./logs')
     logFile = open('./logs/log_{}.txt'.format(startTime.strftime('%Y-%m-%d_%H-%M-%S')), mode='a+')
     logFile.write('start time:' + str(startTime) + '\n')
 
@@ -76,7 +78,6 @@ def train(_matrix, _dataloader, _modelDir, startFromMid=None):
 
 def sample(_matrix, _modelPath, sampleNum):
     with torch.no_grad():
-        # model = GraphModels.GAE(diffusionSteps, _matrix).to(device)
         model = SGDiff_Noise.GSAttnUNet(diffusionSteps, _matrix).to(device)
         ckpt = torch.load(_modelPath, map_location=device)
         model.load_state_dict(ckpt)
