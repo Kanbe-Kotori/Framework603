@@ -84,9 +84,6 @@ class CrossAttentionMoEV2(nn.Module):
 
     def addExperts(self, numNewExperts: int):
         maskOld = torch.ones_like(self.frozenMask, dtype=torch.bool, device=self.frozenMask.device)  # True
-        for _ in range(numNewExperts):
-            self.Wk.append(nn.Linear(self.C, self.C))
-
         maskNew = torch.zeros(numNewExperts, dtype=torch.bool, device=self.frozenMask.device)
         self.frozenMask.data = torch.cat([maskOld, maskNew], dim=0)
         self.updateFreeze()
@@ -142,12 +139,12 @@ class STGCNBlock(nn.Module):
         self.tBlock1 = TimeBlock(inChannel=inChannel, outChannel=outChannel)
         self.sBlockTheta = nn.Parameter(torch.FloatTensor(outChannel, sChannel))
         self.tBlock2 = TimeBlock(inChannel=sChannel, outChannel=outChannel)
-        # self.BN = nn.BatchNorm2d(numNode)
+        self.BN = nn.BatchNorm2d(numNode)
         self.residual = nn.Identity()
         if inChannel != outChannel:
             self.residual = nn.Sequential(
                 nn.Conv2d(inChannel, outChannel, 1, 1, 0),
-                # nn.BatchNorm2d(outChannel),
+                nn.BatchNorm2d(outChannel),
             )
 
         stdV = 1. / numpy.sqrt(self.sBlockTheta.shape[1])
@@ -159,8 +156,8 @@ class STGCNBlock(nn.Module):
         lfs = torch.einsum("ij,jklm->kilm", [matrix, t1.permute(1, 0, 2, 3)])
         s = nn.functional.relu(torch.matmul(lfs, self.sBlockTheta))
         t2 = self.tBlock2(s) + res.permute(0, 2, 3, 1)
-        # return self.BN(t2)
-        return t2
+        return self.BN(t2)
+        # return t2
 
 
 class STGCNExpert(nn.Module):
@@ -172,7 +169,9 @@ class STGCNExpert(nn.Module):
 
     def forward(self, x):
         A = nn.functional.softmax(self.adj, dim=-1)
-        return nn.functional.normalize(self.block(x, A))
+        # return nn.functional.normalize(self.block(x, A))
+        # return nn.functional.tanh(self.block(x, A))
+        return self.block(x, A)
 
 
 class STGCNMoEBlock(nn.Module):
@@ -195,6 +194,7 @@ class STGCNMoEBlock(nn.Module):
     def freezeForIncremental(self):
         for p in self.qBlock.parameters():
             p.requires_grad = False
+        self.qBlock.BN.eval()
         self.moe.freezeForIncremental()
 
     def updateFreeze(self):
@@ -203,6 +203,11 @@ class STGCNMoEBlock(nn.Module):
             expert.anchor.requires_grad = not bool(self.frozenMask[i])
             for p in expert.parameters():
                 p.requires_grad = not bool(self.frozenMask[i])
+
+            if self.frozenMask[i]:
+                expert.block.BN.eval()
+            else:
+                expert.block.BN.train()
 
         self.moe.updateFreeze()
 
@@ -238,6 +243,23 @@ class STGCNMoEBlock(nn.Module):
 
         out = self.moe(listZ=listZ, anchors=anchors, qBase=qBase, temperature=temperature)
         return out
+
+    def anchorLoss(self):
+        anchors = torch.stack([nn.functional.normalize(expert.anchor, dim=0) for expert in self.experts], dim=0)  # [K, C]
+        frozen = self.frozenMask.bool()
+
+        loss = 0.0
+        cnt = 0
+        for i in range(anchors.size(0)):
+            if frozen[i]:
+                continue
+            for j in range(anchors.size(0)):
+                if i == j:
+                    continue
+                loss += torch.sum(anchors[i] * anchors[j].detach())
+                cnt += 1
+
+        return loss / (cnt + 1e-6)
 
 
 class STDGCN_CL(nn.Module):
@@ -290,7 +312,7 @@ class STDGCN_CL(nn.Module):
     def freezeForIncremental(self):
         for p in self.block1.parameters():
             p.requires_grad = False
-        # self.block1.BN.eval()
+        self.block1.BN.eval()
 
         self.block2.freezeForIncremental()
 

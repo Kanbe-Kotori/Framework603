@@ -69,21 +69,24 @@ def stageTrain(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch
         ceLoss.cuda()
 
     for epoch in range(1, epochs + 1):
-        correctCount, lossCount = 0, 0
+        correctCount, lossCount1, lossCount2 = 0, 0, 0
         for feature, label in dataloader:
             if GPU:
                 feature, label = feature.cuda(), label.cuda()
             optimizer.zero_grad()
             predict = model(feature)
-            loss = ceLoss(predict, label)
-            loss.backward()
+            loss1 = ceLoss(predict, label)
+            # loss2 = 0 * model.block2.anchorLoss()
+            # loss = loss1 + loss2
+            loss1.backward()
             optimizer.step()
             _, outputType = torch.max(predict.data, 1)
             correctCount += torch.eq(outputType, label).sum().item()
-            lossCount += loss.item()
+            lossCount1 += loss1.item()
+            # lossCount2 += loss2.item()
         if epoch % 10 == 0:
             print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(fullDataset)))
-            print('loss: {:.3f}'.format(lossCount))
+            print('loss: {:.3f}+{:.3f}'.format(lossCount1, lossCount2))
         scheduler.step()
 
     return model
@@ -227,6 +230,7 @@ if __name__ == '__main__':
     import Model
     import ModelNoQ
     import ModelV2
+    import ModelV2NoQ
     stage1Data = WR603R.labeledFault(["normal", "falan", "gunziguding", "gunzimosun", "gunziqueshi"], 0)
     stage2Data = WR603R.labeledFault(["tanhuang2", "xuangua"], 0)
     stage3Data = WR603R.labeledFault(["gunzikasi_rightback", "gunziqueshi_rightback"], 0)
@@ -262,7 +266,7 @@ if __name__ == '__main__':
     # stage4DatasetTest = Dataset.merge(stage3DatasetTest, stage4DatasetTest)
 
     for times in range(1):
-        filePath = '../result/model/testmodelv2_moev1_minusmean2_3111_norm_temp.01/{}'.format(times)
+        filePath = '../result/model/testmodelv2_noq_moev1_minusmean2_3111_bn_eval_temp.01/{}'.format(times)
         if not os.path.exists(filePath):
             os.makedirs(filePath)
 
