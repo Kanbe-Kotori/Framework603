@@ -1,4 +1,3 @@
-import copy
 import os
 import random
 from typing import List, Tuple, Dict, Optional
@@ -8,48 +7,17 @@ import _1_dataloading.WR603RDataManager as WR603R
 import _2_preprocessing.Normalization as N
 import _2_preprocessing.MovingWindow as MW
 import _2_preprocessing.Difference as D
-import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 import _4_model.classifier.multichannel.STDGCN as STDGCN
+import Common
 
 GPU: bool = torch.cuda.is_available()
 
 
-def expandModel(oldModel, n: int, freezeOld=False):
-    """
-    Clone and expand oldModel
-    :param oldModel: must have "output" layer (nn.Linear)
-    :param n: number of new classes
-    :param freezeOld: whether to freeze old class weights in output layer
-    :return: newModel
-    """
-    newModel = copy.deepcopy(oldModel)
-
-    numClassOld = oldModel.output.out_features
-    in_features = oldModel.output.in_features
-
-    new_output = torch.nn.Linear(in_features, numClassOld + n)
-
-    with torch.no_grad():
-        new_output.weight[:numClassOld].copy_(oldModel.output.weight)
-        new_output.bias[:numClassOld].copy_(oldModel.output.bias)
-
-    if freezeOld:
-        weight_mask = torch.ones_like(new_output.weight).cuda()
-        bias_mask = torch.ones_like(new_output.bias).cuda()
-
-        weight_mask[:numClassOld] = 0.0
-        bias_mask[:numClassOld] = 0.0
-
-        new_output.weight.register_hook(lambda grad: grad * weight_mask)
-        new_output.bias.register_hook(lambda grad: grad * bias_mask)
-
-    newModel.output = new_output
-    return newModel
-
-
-def selectExemplars(dataset: Dataset.Dataset1D, model: torch.nn.Module, k: int,
-                    oldExemplars: Optional[List[Tuple[torch.Tensor, int, torch.Tensor]]]) -> List[Tuple[torch.Tensor, int, torch.Tensor]]:
+def selectExemplars_DER(
+    dataset: Dataset.Dataset1D, model: torch.nn.Module, k: int,
+    oldExemplars: Optional[List[Tuple[torch.Tensor, int, torch.Tensor]]]
+) -> List[Tuple[torch.Tensor, int, torch.Tensor]]:
     model.eval()
     if GPU:
         model.cuda()
@@ -95,12 +63,10 @@ def selectExemplars(dataset: Dataset.Dataset1D, model: torch.nn.Module, k: int,
     return newExemplars
 
 
-def stageTrain(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch.Tensor, int, torch.Tensor]]],
-               model: torch.nn.Module, epochs: int = 300, ratio: float = 1.0, lr: float = 0.001) -> torch.nn.Module:
+def stageTrain_DER(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch.Tensor, int, torch.Tensor]]],
+                   model: torch.nn.Module, epochs: int = 300, ratio: float = 1.0, lr: float = 0.001) -> torch.nn.Module:
     dataloader = dataset.getLoader(64)
-
     model.train()
-
     ceLoss = torch.nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=5e-4)
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer,[int(epochs * 0.25), int(epochs * 0.5), int(epochs * 0.75)], gamma=0.5)
@@ -126,7 +92,7 @@ def stageTrain(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch
 
         if replayData is not None:
             random.shuffle(replayData)
-            B = 64
+            B = min(64, len(replayData))
             batch = replayData[:B]
 
             features = torch.stack([x for x, _, _ in batch])
@@ -165,25 +131,6 @@ def stageTrain(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch
     return model
 
 
-def stageTest(dataset: Dataset.Dataset1D, model: torch.nn.Module):
-    dataloader = dataset.getLoader(64)
-
-    model.eval()
-    if GPU:
-        model.cuda()
-
-    correctCount = 0
-    for (feature, label) in dataloader:
-        if GPU:
-            (feature, label) = (feature.cuda(), label.cuda())
-        modelOutputs = model(feature)
-        (_, outputType) = torch.max(modelOutputs, 1)
-        correctCount += torch.eq(outputType, label).sum().item()
-    testAcc = correctCount / len(dataset)
-    # print('test correct rate: {:.2f}%'.format(100 * testAcc))
-    return 100 * testAcc
-
-
 if __name__ == '__main__':
     stage1Data = WR603R.labeledFault(["normal", "falan", "gunziguding", "gunzimosun", "gunziqueshi"], 0)
     stage2Data = WR603R.labeledFault(["tanhuang2", "xuangua"], 0)
@@ -215,50 +162,86 @@ if __name__ == '__main__':
     stage3DatasetTrain, stage3DatasetTest = Dataset.split(stage3Dataset, ratio=0.7, seed=19260817)
     stage4DatasetTrain, stage4DatasetTest = Dataset.split(stage4Dataset, ratio=0.7, seed=19260817)
 
-    # stage2DatasetTest = Dataset.merge(stage1DatasetTest, stage2DatasetTest)
-    # stage3DatasetTest = Dataset.merge(stage2DatasetTest, stage3DatasetTest)
-    # stage4DatasetTest = Dataset.merge(stage3DatasetTest, stage4DatasetTest)
+    stage2DatasetTestAll = Dataset.merge(stage1DatasetTest, stage2DatasetTest)
+    stage3DatasetTestAll = Dataset.merge(stage2DatasetTestAll, stage3DatasetTest)
+    stage4DatasetTestAll = Dataset.merge(stage3DatasetTestAll, stage4DatasetTest)
 
-    for times in range(1):
-        filePath = './result/model/der-stdgcn/{}'.format(times)
+    testPerStage: bool = False
+    loadFromFile: bool = False
+
+    for times in range(10):
+        print(times)
+        filePath = './result/model/der-stdgcn-100/{}'.format(times)
         if not os.path.exists(filePath):
             os.makedirs(filePath)
 
         print("stage1 start")
         stage1model = STDGCN.STDGCN(18, 5, 5, WR603R.getAdjMatrix())
-        # stage1model = stageTrain(stage1DatasetTrain, None, stage1model, epochs=300)
-        stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
-        stage1replay = selectExemplars(stage1DatasetTrain, stage1model, 100, None)
+        if loadFromFile:
+            stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
+            if GPU:
+                stage1model.cuda()
+        else:
+            stage1model = stageTrain_DER(stage1DatasetTrain, None, stage1model, epochs=300)
+            stage1replay = selectExemplars_DER(stage1DatasetTrain, stage1model, 100, None)
         print("stage1 end")
-        print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage1model)))
-        # torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
+        print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage1model)))
+        if not loadFromFile:
+            torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
 
         print("stage2 start")
-        stage2model = expandModel(stage1model, 2)
-        stage2model = stageTrain(stage2DatasetTrain, stage1replay, stage2model, epochs=100)
-        stage2replay = selectExemplars(stage2DatasetTrain, stage2model, 100, stage1replay)
+        stage2model = Common.expandModel(stage1model, 2)
+        if loadFromFile:
+            stage2model.load_state_dict(torch.load(os.path.join(filePath, 'stage2.pkl')))
+            if GPU:
+                stage2model.cuda()
+        else:
+            stage2model = stageTrain_DER(stage2DatasetTrain, stage1replay, stage2model, epochs=100)
+            stage2replay = selectExemplars_DER(stage2DatasetTrain, stage2model, 100, stage1replay)
         print("stage2 end")
-        print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage2model)))
-        print('stage2 data test correct rate: {:.2f}%'.format(stageTest(stage2DatasetTest, stage2model)))
-        torch.save(stage2model.state_dict(), os.path.join(filePath, 'stage2.pkl'))
+        if testPerStage:
+            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage2model)))
+            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTest, stage2model)))
+        else:
+            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTestAll, stage2model)))
+        if not loadFromFile:
+            torch.save(stage2model.state_dict(), os.path.join(filePath, 'stage2.pkl'))
 
         print("stage3 start")
-        stage3model = expandModel(stage2model, 2)
-        stage3model = stageTrain(stage3DatasetTrain, stage2replay, stage3model, epochs=100)
-        stage3replay = selectExemplars(stage3DatasetTrain, stage3model, 100, stage2replay)
+        stage3model = Common.expandModel(stage2model, 2)
+        if loadFromFile:
+            stage3model.load_state_dict(torch.load(os.path.join(filePath, 'stage3.pkl')))
+            if GPU:
+                stage3model.cuda()
+        else:
+            stage3model = stageTrain_DER(stage3DatasetTrain, stage2replay, stage3model, epochs=100)
+            stage3replay = selectExemplars_DER(stage3DatasetTrain, stage3model, 100, stage2replay)
         print("stage3 end")
-        print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage3model)))
-        print('stage2 data test correct rate: {:.2f}%'.format(stageTest(stage2DatasetTest, stage3model)))
-        print('stage3 data test correct rate: {:.2f}%'.format(stageTest(stage3DatasetTest, stage3model)))
-        torch.save(stage3model.state_dict(), os.path.join(filePath, 'stage3.pkl'))
+        if testPerStage:
+            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage3model)))
+            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTest, stage3model)))
+            print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTest, stage3model)))
+        else:
+            print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTestAll, stage3model)))
+        if not loadFromFile:
+            torch.save(stage3model.state_dict(), os.path.join(filePath, 'stage3.pkl'))
 
         print("stage4 start")
-        stage4model = expandModel(stage3model, 2)
-        stage4model = stageTrain(stage4DatasetTrain, stage3replay, stage4model, epochs=100)
-        stage4replay = selectExemplars(stage4DatasetTrain, stage4model, 100, stage3replay)
+        stage4model = Common.expandModel(stage3model, 2)
+        if loadFromFile:
+            stage4model.load_state_dict(torch.load(os.path.join(filePath, 'stage4.pkl')))
+            if GPU:
+                stage4model.cuda()
+        else:
+            stage4model = stageTrain_DER(stage4DatasetTrain, stage3replay, stage4model, epochs=100)
+            stage4replay = selectExemplars_DER(stage4DatasetTrain, stage4model, 100, stage3replay)
         print("stage4 end")
-        print('stage1 data test correct rate: {:.2f}%'.format(stageTest(stage1DatasetTest, stage4model)))
-        print('stage2 data test correct rate: {:.2f}%'.format(stageTest(stage2DatasetTest, stage4model)))
-        print('stage3 data test correct rate: {:.2f}%'.format(stageTest(stage3DatasetTest, stage4model)))
-        print('stage4 data test correct rate: {:.2f}%'.format(stageTest(stage4DatasetTest, stage4model)))
-        torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
+        if testPerStage:
+            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage4model)))
+            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTest, stage4model)))
+            print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTest, stage4model)))
+            print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTest, stage4model)))
+        else:
+            print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTestAll, stage4model)))
+        if not loadFromFile:
+            torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
