@@ -7,9 +7,10 @@ import _1_dataloading.WR603RDataManager as WR603R
 import _2_preprocessing.Normalization as N
 import _2_preprocessing.MovingWindow as MW
 import _2_preprocessing.Difference as D
+import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 import _4_model.classifier.multichannel.STDGCN as STDGCN
-import Common
+import _4_model.cil.Common as Common
 
 GPU: bool = torch.cuda.is_available()
 
@@ -64,7 +65,7 @@ def selectExemplars_DER(
 
 
 def stageTrain_DER(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch.Tensor, int, torch.Tensor]]],
-                   model: torch.nn.Module, epochs: int = 300, ratio: float = 1.0, lr: float = 0.001) -> torch.nn.Module:
+                   model: torch.nn.Module, epochs: int = 300, ratio: float = 0.01, lr: float = 0.001) -> torch.nn.Module:
     dataloader = dataset.getLoader(64)
     model.train()
     ceLoss = torch.nn.CrossEntropyLoss()
@@ -81,16 +82,16 @@ def stageTrain_DER(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[t
                 feature, label = feature.cuda(), label.cuda()
             optimizer.zero_grad()
             predict = model(feature)
-
             loss1 = ceLoss(predict, label)
             loss1.backward()
             optimizer.step()
-
             _, outputType = torch.max(predict.data, 1)
             correctCount += torch.eq(outputType, label).sum().item()
             lossCount1 += loss1.item()
 
-        if replayData is not None:
+            if replayData is None:
+                continue
+
             random.shuffle(replayData)
             B = min(64, len(replayData))
             batch = replayData[:B]
@@ -117,7 +118,6 @@ def stageTrain_DER(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[t
             loss2 = ceLoss(predict, labels)
             diff = (predict[:, :maxC] - softLabel) ** 2
             loss3 = (diff * mask).sum() / mask.sum()
-
             (loss2 + ratio * loss3).backward()
             optimizer.step()
             lossCount2 += loss2.item()
@@ -176,7 +176,7 @@ if __name__ == '__main__':
             os.makedirs(filePath)
 
         print("stage1 start")
-        stage1model = STDGCN.STDGCN(18, 5, 5, WR603R.getAdjMatrix())
+        stage1model = STDGCN.STDGCN(18, 5, 5, G.degreeNorm(WR603R.getAdjMatrix()))
         if loadFromFile:
             stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
             if GPU:
