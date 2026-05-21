@@ -37,7 +37,32 @@ def groupRoutingLoss(aux, eps=1e-8):
     return sum(losses) / len(losses)
 
 
-def contrastiveLoss(features, labels, temperature=0.1, eps=1e-8):
+def groupRoutingLossV2(aux, new_margin=0.6, old_margin=0.6):
+    route_weights = aux["route_weights"]
+    current_mask = aux["current_stage_mask"].bool()
+    old_mask = aux["old_stage_mask"].bool()
+    is_new = aux["is_new"]
+    is_replay = aux["is_replay"]
+
+    losses = []
+
+    if is_new is not None and is_new.any():
+        current_prob = route_weights[is_new][:, current_mask].sum(dim=-1)
+        loss_new = torch.relu(new_margin - current_prob).mean()
+        losses.append(loss_new)
+
+    if is_replay is not None and is_replay.any() and old_mask.any():
+        old_prob = route_weights[is_replay][:, old_mask].sum(dim=-1)
+        loss_old = torch.relu(old_margin - old_prob).mean()
+        losses.append(loss_old)
+
+    if len(losses) == 0:
+        return route_weights.sum() * 0.0
+
+    return sum(losses) / len(losses)
+
+
+def contrastiveLoss(features, labels, temperature=.01, eps=1e-8):
     """
     features: [B, D]
     labels: [B]

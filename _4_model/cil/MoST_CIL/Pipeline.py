@@ -16,7 +16,7 @@ GPU: bool = torch.cuda.is_available()
 
 def stageTrain_MoST_CIL(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch.Tensor, int]]],
                         model: torch.nn.Module, currentStageLabels, epochs: int = 300, lr: float = 0.001,
-                        routeRatio: float = 1.0, conRatio: float = 0.1, printInfo: bool = False):
+                        routeRatio: float = 1.0, conRatio: float = 0.1, printInfo: bool = True):
     if replayData is not None:
         replayDataset = Dataset.TensorHandler(replayData)
         fullDataset = Dataset.merge(dataset, replayDataset)
@@ -50,15 +50,10 @@ def stageTrain_MoST_CIL(dataset: Dataset.Dataset1D, replayData: Optional[List[Tu
                 label = label.cuda()
 
             optimizer.zero_grad()
-
             predict, z, aux = model(feature, y=label, currentStageLabels=currentStageLabels, return_feature=True, return_aux=True)
-
             lossCE = ceLoss(predict, label)
-
-            lossRoute = Function.groupRoutingLoss(aux)
-
-            lossCon = Function.contrastiveLoss(z, label)
-
+            lossRoute = Function.groupRoutingLossV2(aux, new_margin=0.5, old_margin=1)
+            lossCon = Function.contrastiveLoss(z, label, temperature=.01)
             loss = (
                 lossCE
                 + routeRatio * lossRoute
@@ -120,11 +115,11 @@ if __name__ == '__main__':
     stage4DatasetTestAll = Dataset.merge(stage3DatasetTestAll, stage4DatasetTest)
 
     testPerStage: bool = False
-    loadFromFile: bool = False
+    loadFromFile: bool = True
 
     for times in range(10):
         print(times)
-        filePath = '../result/model/most-stdgcn-100/{}'.format(times)
+        filePath = '../result/model/most-3222-routelossV2-100/{}'.format(times)
         if not os.path.exists(filePath):
             os.makedirs(filePath)
 
@@ -135,69 +130,73 @@ if __name__ == '__main__':
             if GPU:
                 stage1model.cuda()
         else:
-            stage1model = stageTrain_MoST_CIL(stage1DatasetTrain, None, stage1model, [0, 1, 2, 3, 4], epochs=300)
-            stage1replay = Common.selectExemplars(stage1DatasetTrain, stage1model, 100, None)
+            stage1model = stageTrain_MoST_CIL(stage1DatasetTrain, None, stage1model, [0, 1, 2, 3, 4], epochs=300, conRatio=0.1)
+        stage1replay = Common.selectExemplars(stage1DatasetTrain, stage1model, 100, None)
         print("stage1 end")
-        print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage1model)))
+        print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage1model, stage1replay)))
         if not loadFromFile:
             torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
+        torch.cuda.empty_cache()
 
         print("stage2 start")
-        stage2model = Common.expandModel(stage1model, 2)
+        stage2model = Common.expandModel(stage1model, 2, False)
         stage2model.prepareNewStage(2)
         if loadFromFile:
             stage2model.load_state_dict(torch.load(os.path.join(filePath, 'stage2.pkl')))
             if GPU:
                 stage2model.cuda()
         else:
-            stage2model = stageTrain_MoST_CIL(stage2DatasetTrain, stage1replay, stage2model, [5, 6], epochs=100)
-            stage2replay = Common.selectExemplars(stage2DatasetTrain, stage2model, 100, stage1replay)
+            stage2model = stageTrain_MoST_CIL(stage2DatasetTrain, stage1replay, stage2model, [5, 6], epochs=300, routeRatio=1, conRatio=0.1)
+        stage2replay = Common.selectExemplars(stage2DatasetTrain, stage2model, 100, stage1replay)
         print("stage2 end")
         if testPerStage:
-            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage2model)))
-            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTest, stage2model)))
+            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage2model, stage2replay)))
+            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTest, stage2model, stage2replay)))
         else:
-            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTestAll, stage2model)))
+            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTestAll, stage2model, stage2replay)))
         if not loadFromFile:
             torch.save(stage2model.state_dict(), os.path.join(filePath, 'stage2.pkl'))
+        torch.cuda.empty_cache()
 
         print("stage3 start")
-        stage3model = Common.expandModel(stage2model, 2)
+        stage3model = Common.expandModel(stage2model, 2, False)
         stage3model.prepareNewStage(2)
         if loadFromFile:
             stage3model.load_state_dict(torch.load(os.path.join(filePath, 'stage3.pkl')))
             if GPU:
                 stage3model.cuda()
         else:
-            stage3model = stageTrain_MoST_CIL(stage3DatasetTrain, stage2replay, stage3model, [7, 8], epochs=100)
-            stage3replay = Common.selectExemplars(stage3DatasetTrain, stage3model, 100, stage2replay)
+            stage3model = stageTrain_MoST_CIL(stage3DatasetTrain, stage2replay, stage3model, [7, 8], epochs=300, routeRatio=1, conRatio=0.1)
+        stage3replay = Common.selectExemplars(stage3DatasetTrain, stage3model, 100, stage2replay)
         print("stage3 end")
         if testPerStage:
-            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage3model)))
-            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTest, stage3model)))
-            print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTest, stage3model)))
+            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage3model, stage3replay)))
+            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTest, stage3model, stage3replay)))
+            print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage3DatasetTest, stage3model, stage3replay)))
         else:
-            print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTestAll, stage3model)))
+            print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage3DatasetTestAll, stage3model, stage3replay)))
         if not loadFromFile:
             torch.save(stage3model.state_dict(), os.path.join(filePath, 'stage3.pkl'))
+        torch.cuda.empty_cache()
 
         print("stage4 start")
-        stage4model = Common.expandModel(stage3model, 2)
+        stage4model = Common.expandModel(stage3model, 2, False)
         stage4model.prepareNewStage(2)
         if loadFromFile:
             stage4model.load_state_dict(torch.load(os.path.join(filePath, 'stage4.pkl')))
             if GPU:
                 stage4model.cuda()
         else:
-            stage4model = stageTrain_MoST_CIL(stage4DatasetTrain, stage3replay, stage4model, [9, 10], epochs=100)
-            # stage4replay = Common.selectExemplars(stage4DatasetTrain, stage4model, 100, stage3replay)
+            stage4model = stageTrain_MoST_CIL(stage4DatasetTrain, stage3replay, stage4model, [9, 10], epochs=300, routeRatio=1, conRatio=0.1)
+        stage4replay = Common.selectExemplars(stage4DatasetTrain, stage4model, 100, stage3replay)
         print("stage4 end")
         if testPerStage:
-            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage4model)))
-            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTest, stage4model)))
-            print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTest, stage4model)))
-            print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTest, stage4model)))
+            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage4model, stage4replay)))
+            print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTest, stage4model, stage4replay)))
+            print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage3DatasetTest, stage4model, stage4replay)))
+            print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage4DatasetTest, stage4model, stage4replay)))
         else:
-            print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTestAll, stage4model)))
+            print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage4DatasetTestAll, stage4model, stage4replay)))
         if not loadFromFile:
             torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
+        torch.cuda.empty_cache()

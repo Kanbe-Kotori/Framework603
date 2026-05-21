@@ -123,3 +123,42 @@ def stageTest(dataset: Dataset.Dataset1D, model: torch.nn.Module):
     # print('test correct rate: {:.2f}%'.format(100 * testAcc))
     return 100 * testAcc
 
+
+def stageTest_NMC(dataset: Dataset.Dataset1D, model: torch.nn.Module, exemplars: List[Tuple[torch.Tensor, int]]):
+    dataloader = dataset.getLoader(64)
+
+    model.eval()
+    if GPU:
+        model.cuda()
+
+    class_means = {}
+    for tensor, label in exemplars:
+        if GPU:
+            tensor = tensor.cuda()
+
+        with torch.no_grad():
+            latent = model.latent(tensor)
+            latent = latent / (latent.norm(dim=1, keepdim=True) + 1e-8)
+
+        class_means[label] = latent.mean(dim=0)
+        class_means[label] = class_means[label] / class_means[label].norm()
+
+    class_list = sorted(class_means.keys())
+    proto_matrix = torch.stack([class_means[c] for c in class_list], dim=0)
+
+    correctCount = 0
+    for feature, label in dataloader:
+        if GPU:
+            feature = feature.cuda()
+
+        with torch.no_grad():
+            latent = model.latent(feature)
+            latent = latent / (latent.norm(dim=1, keepdim=True) + 1e-8)
+            sim = latent @ proto_matrix.T
+            pred_idx = sim.argmax(dim=1)
+            pred_labels = torch.tensor([class_list[i] for i in pred_idx])
+
+        correctCount += (pred_labels == label).sum().item()
+
+    return 100 * correctCount / len(dataset)
+

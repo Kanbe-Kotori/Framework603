@@ -260,7 +260,10 @@ class MoST_CIL(nn.Module):
             nn.Flatten()
         )
 
-        self.fc = nn.Linear(numNode * 16, 512)
+        self.fc = nn.Sequential(
+            nn.Linear(numNode * 16, 512),
+            # nn.Tanh()
+        )
         self.output = nn.Linear(512, numClass)
         self.matrix = torch.tensor(matrix, dtype=torch.float, requires_grad=False).cuda()
 
@@ -274,7 +277,7 @@ class MoST_CIL(nn.Module):
         self.freezeBackbone()
         self.block2.prepareNewStage(trainRouter)
 
-    def latent(self, x, y=None, currentStageLabels=None, return_feature=False):
+    def latent(self, x, y=None, currentStageLabels=None, return_aux=False):
         """
         x: [B, Node, Length, Diff]
         """
@@ -282,7 +285,7 @@ class MoST_CIL(nn.Module):
         x, block2Aux = self.block2(x, y, currentStageLabels, True)
         x = self.block3(x)
         x = self.pooling(x)
-        if return_feature:
+        if return_aux:
             return self.fc(x), block2Aux
         else:
             return self.fc(x)
@@ -310,4 +313,3 @@ if __name__ == '__main__':
 
     testOutput = model(testInput)
     print(testOutput.shape)
-

@@ -76,45 +76,6 @@ def stageTrain_iCaRL(
     return newModel
 
 
-def stageTest_iCaRL(dataset: Dataset.Dataset1D, model: torch.nn.Module, exemplars: List[Tuple[torch.Tensor, int]]):
-    dataloader = dataset.getLoader(64)
-
-    model.eval()
-    if GPU:
-        model.cuda()
-
-    class_means = {}
-    for tensor, label in exemplars:
-        if GPU:
-            tensor = tensor.cuda()
-
-        with torch.no_grad():
-            latent = model.latent(tensor)
-            latent = latent / (latent.norm(dim=1, keepdim=True) + 1e-8)
-
-        class_means[label] = latent.mean(dim=0)
-        class_means[label] = class_means[label] / class_means[label].norm()
-
-    class_list = sorted(class_means.keys())
-    proto_matrix = torch.stack([class_means[c] for c in class_list], dim=0)
-
-    correctCount = 0
-    for feature, label in dataloader:
-        if GPU:
-            feature = feature.cuda()
-
-        with torch.no_grad():
-            latent = model.latent(feature)
-            latent = latent / (latent.norm(dim=1, keepdim=True) + 1e-8)
-            sim = latent @ proto_matrix.T
-            pred_idx = sim.argmax(dim=1)
-            pred_labels = torch.tensor([class_list[i] for i in pred_idx])
-
-        correctCount += (pred_labels == label).sum().item()
-
-    return 100 * correctCount / len(dataset)
-
-
 if __name__ == '__main__':
     stage1Data = WR603R.labeledFault(["normal", "falan", "gunziguding", "gunzimosun", "gunziqueshi"], 0)
     stage2Data = WR603R.labeledFault(["tanhuang2", "xuangua"], 0)
@@ -172,7 +133,7 @@ if __name__ == '__main__':
                 stage1model = stageTrain_iCaRL(stage1DatasetTrain, None, None, stage1model, epochs=300)
             stage1replay = Common.selectExemplars(stage1DatasetTrain, stage1model, size, None)
             print("stage1 end")
-            print('stage1 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage1DatasetTest, stage1model, stage1replay)))
+            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage1model, stage1replay)))
             if not loadFromFile:
                 torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
 
@@ -187,10 +148,10 @@ if __name__ == '__main__':
             stage2replay = Common.selectExemplars(stage2DatasetTrain, stage2model, size, stage1replay)
             print("stage2 end")
             if testPerStage:
-                print('stage1 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage1DatasetTest, stage2model, stage2replay)))
-                print('stage2 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage2DatasetTest, stage2model, stage2replay)))
+                print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage2model, stage2replay)))
+                print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTest, stage2model, stage2replay)))
             else:
-                print('stage2 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage2DatasetTestAll, stage2model, stage2replay)))
+                print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTestAll, stage2model, stage2replay)))
             if not loadFromFile:
                 torch.save(stage2model.state_dict(), os.path.join(filePath, 'stage2.pkl'))
 
@@ -205,11 +166,11 @@ if __name__ == '__main__':
             stage3replay = Common.selectExemplars(stage3DatasetTrain, stage3model, size, stage2replay)
             print("stage3 end")
             if testPerStage:
-                print('stage1 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage1DatasetTest, stage3model, stage3replay)))
-                print('stage2 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage2DatasetTest, stage3model, stage3replay)))
-                print('stage3 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage3DatasetTest, stage3model, stage3replay)))
+                print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage3model, stage3replay)))
+                print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTest, stage3model, stage3replay)))
+                print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage3DatasetTest, stage3model, stage3replay)))
             else:
-                print('stage3 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage3DatasetTestAll, stage3model, stage3replay)))
+                print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage3DatasetTestAll, stage3model, stage3replay)))
             if not loadFromFile:
                 torch.save(stage3model.state_dict(), os.path.join(filePath, 'stage3.pkl'))
 
@@ -224,11 +185,11 @@ if __name__ == '__main__':
             stage4replay = Common.selectExemplars(stage4DatasetTrain, stage4model, size, stage3replay)
             print("stage4 end")
             if testPerStage:
-                print('stage1 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage1DatasetTest, stage4model, stage4replay)))
-                print('stage2 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage2DatasetTest, stage4model, stage4replay)))
-                print('stage3 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage3DatasetTest, stage4model, stage4replay)))
-                print('stage4 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage4DatasetTest, stage4model, stage4replay)))
+                print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage4model, stage4replay)))
+                print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTest, stage4model, stage4replay)))
+                print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage3DatasetTest, stage4model, stage4replay)))
+                print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage4DatasetTest, stage4model, stage4replay)))
             else:
-                print('stage4 data test correct rate: {:.2f}%'.format(stageTest_iCaRL(stage4DatasetTestAll, stage4model, stage4replay)))
+                print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage4DatasetTestAll, stage4model, stage4replay)))
             if not loadFromFile:
                 torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
