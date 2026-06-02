@@ -4,7 +4,7 @@ from GenericDataStructures import WindowedSensorData, DiffedSensorData
 
 
 def nOrderDiff(windowedData: WindowedSensorData, order: int) -> DiffedSensorData:
-    assert order > 0
+    assert order >= 0
     listData = []
     for data in windowedData.data:
         diffedData = numpy.zeros([windowedData.numChannel, windowedData.numLength, order+1])

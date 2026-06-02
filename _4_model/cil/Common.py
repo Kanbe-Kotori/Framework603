@@ -55,9 +55,13 @@ def selectExemplars(dataset: Dataset.Dataset1D, model: torch.nn.Module, k: int,
     numPerClass = k // len(classList)
 
     exemplarDict: Dict[int, List[torch.Tensor]] = {c: [] for c in classList}
+    # if oldExemplars is not None:
+    #     for tensor, label in oldExemplars:
+    #         exemplarDict[label].append(tensor[:numPerClass])
     if oldExemplars is not None:
         for tensor, label in oldExemplars:
-            exemplarDict[label].append(tensor[:numPerClass])
+            for sample in tensor[:numPerClass]:
+                exemplarDict[label].append(sample)
 
     dataByClass: Dict[int, torch.Tensor] = dataset.getDataByClass()
     for label in newLabels:

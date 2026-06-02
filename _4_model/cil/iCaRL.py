@@ -113,7 +113,7 @@ if __name__ == '__main__':
 
     testPerStage: bool = False
     loadFromFile: bool = True
-    exemplarSize = [20]  # [100, 80, 60, 40, 20]
+    exemplarSize = [100]  # [100, 80, 60, 40, 20]
 
     for size in exemplarSize:
         # print(size)
@@ -136,6 +136,7 @@ if __name__ == '__main__':
             print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage1model, stage1replay)))
             if not loadFromFile:
                 torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
+            torch.cuda.empty_cache()
 
             print("stage2 start")
             stage2model = Common.expandModel(stage1model, 2)
@@ -154,6 +155,7 @@ if __name__ == '__main__':
                 print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTestAll, stage2model, stage2replay)))
             if not loadFromFile:
                 torch.save(stage2model.state_dict(), os.path.join(filePath, 'stage2.pkl'))
+            torch.cuda.empty_cache()
 
             print("stage3 start")
             stage3model = Common.expandModel(stage2model, 2)
@@ -173,6 +175,7 @@ if __name__ == '__main__':
                 print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage3DatasetTestAll, stage3model, stage3replay)))
             if not loadFromFile:
                 torch.save(stage3model.state_dict(), os.path.join(filePath, 'stage3.pkl'))
+            torch.cuda.empty_cache()
 
             print("stage4 start")
             stage4model = Common.expandModel(stage3model, 2)
@@ -193,3 +196,4 @@ if __name__ == '__main__':
                 print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage4DatasetTestAll, stage4model, stage4replay)))
             if not loadFromFile:
                 torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
+            torch.cuda.empty_cache()

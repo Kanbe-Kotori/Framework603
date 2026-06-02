@@ -49,7 +49,7 @@ class STGCNExpert(nn.Module):
         super().__init__()
         self.block = STGCNBlock(inChannel, sChannel, outChannel, numNode, BN=False)
         self.adj = nn.Parameter(torch.randn(numNode, numNode))
-        self.eye = nn.Parameter(torch.eye(numNode))
+        self.eye = torch.eye(numNode)
 
     def forward(self, x):
         A = nn.functional.softmax(self.adj, dim=-1) + self.eye

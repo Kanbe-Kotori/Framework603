@@ -165,3 +165,5 @@ test.py
 *.pt
 *.txt
 *.mp4
+
+_tools/
