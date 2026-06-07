@@ -73,20 +73,11 @@ class STGCN(nn.Module):
         self.fc = nn.Linear(numNode * 16, 512)
         self.output = nn.Linear(512, numClass)
 
-    def forward(self, x, diffed=True):
+    def forward(self, x):
         """
         :param x: [Batch, Node, Length, Diff] or [Batch, Node, Length]
-        :param diffed: whether x has already been differentiated
         :return: numClass
         """
-        if not diffed:
-            B, N, L = x.shape
-            diffs = [x]
-            cur = x
-            for _ in range(4):
-                cur = torch.diff(cur, dim=-1).cuda()
-                diffs.append(torch.cat([cur, torch.zeros(B, N, L - cur.shape[-1], dtype=x.dtype).cuda()], dim=-1))
-            x = torch.stack(diffs, dim=-1)
         z = self.latent(x)
         return self.output(z)
 

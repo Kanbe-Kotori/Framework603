@@ -203,7 +203,8 @@ if __name__ == '__main__':
             stage1model = stageTrain_MoST_CIL(stage1DatasetTrain, None, stage1model, [0, 1, 2, 3, 4], epochs=300, conRatio=0.1)
         stage1replay = Common.selectExemplars(stage1DatasetTrain, stage1model, 100, None)
         print("stage1 end")
-        print('stage1 data test correct rate: {:.2f}%'.format(stageTest_VCNMC(stage1DatasetTest, stage1model, stage1replay)))
+        print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage1model)))
+        # print('stage1 data test correct rate: {:.2f}%'.format(stageTest_VCNMC(stage1DatasetTest, stage1model, stage1replay)))
         if not loadFromFile:
             torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
         torch.cuda.empty_cache()

@@ -109,6 +109,80 @@ def selectExemplars(dataset: Dataset.Dataset1D, model: torch.nn.Module, k: int,
     return result
 
 
+def selectExemplarsHerdingEuclidean(dataset: Dataset.Dataset1D, model: torch.nn.Module, k: int,
+                                    oldExemplars: Optional[List[Tuple[torch.Tensor, int]]]) -> List[Tuple[torch.Tensor, int]]:
+    model.eval()
+
+    newLabels: List[int] = dataset.getLabels()
+    oldLabels = set()
+    if oldExemplars is not None:
+        for tensor, label in oldExemplars:
+            oldLabels.add(label)
+
+    classList = sorted(set(newLabels).union(oldLabels))
+    numPerClass = k // len(classList)
+
+    exemplarDict: Dict[int, List[torch.Tensor]] = {c: [] for c in classList}
+
+    if oldExemplars is not None:
+        for tensor, label in oldExemplars:
+            for sample in tensor[:numPerClass]:
+                exemplarDict[label].append(sample)
+
+    dataByClass: Dict[int, torch.Tensor] = dataset.getDataByClass()
+
+    for label in newLabels:
+        if len(exemplarDict[label]) >= numPerClass:
+            continue
+
+        classData = dataByClass[label]
+        if GPU:
+            classData = classData.cuda()
+
+        with torch.no_grad():
+            latent = model.latent(classData)
+            latent = latent / (latent.norm(dim=1, keepdim=True) + 1e-8)
+
+        latentCenter = latent.mean(dim=0)
+        latentCenter = latentCenter / (latentCenter.norm() + 1e-8)
+
+        running_sum = torch.zeros_like(latentCenter)
+        chosen = []
+
+        selectCount = min(numPerClass - len(exemplarDict[label]), classData.shape[0])
+
+        for k_i in range(selectCount):
+            best_idx = None
+            best_dist = None
+
+            for idx in range(classData.shape[0]):
+                if idx in chosen:
+                    continue
+
+                candidate_mean = (running_sum + latent[idx]) / (k_i + 1)
+                dist = torch.norm(latentCenter - candidate_mean, p=2).item()
+
+                if best_dist is None or dist < best_dist:
+                    best_dist = dist
+                    best_idx = idx
+
+            chosen.append(best_idx)
+            running_sum += latent[best_idx]
+
+        for idx in chosen:
+            exemplarDict[label].append(classData[idx].cpu())
+
+    result: List[Tuple[torch.Tensor, int]] = []
+    for label in classList:
+        if len(exemplarDict[label]) > 0:
+            tensor = torch.stack(exemplarDict[label], dim=0)
+            if tensor.ndim == 5:
+                tensor = tensor.reshape([-1, tensor.shape[2], tensor.shape[3], tensor.shape[4]])
+            result.append((tensor, label))
+
+    return result
+
+
 def stageTest(dataset: Dataset.Dataset1D, model: torch.nn.Module):
     dataloader = dataset.getLoader(64)
 

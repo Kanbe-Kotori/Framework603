@@ -17,7 +17,7 @@ GPU: bool = torch.cuda.is_available()
 def stageTrain_iCaRL(
     dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch.Tensor, int]]],
     oldModel: Optional[torch.nn.Module], newModel: torch.nn.Module, epochs: int = 300,
-    T=2, ratio=5, lr=0.001, printInfo=False
+    T=1, ratio=1, lr=0.001, printInfo=False
 ):
     if replayData is not None:
         replayDataset = Dataset.TensorHandler(replayData)
@@ -35,7 +35,6 @@ def stageTrain_iCaRL(
     ceLoss = torch.nn.CrossEntropyLoss()
     kdLoss = torch.nn.KLDivLoss(reduction="batchmean")
     optimizer = torch.optim.Adam(newModel.parameters(), lr=lr, weight_decay=5e-4)
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [int(epochs * 0.25), int(epochs * 0.5), int(epochs * 0.75)], gamma=0.5)
 
     if GPU:
         if oldModel is not None:
@@ -71,7 +70,6 @@ def stageTrain_iCaRL(
         if printInfo and epoch % 10 == 0:
             print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(fullDataset)))
             print('loss: {:.3f}+{:.3f}'.format(lossCount1, lossCount2 * ratio))
-        scheduler.step()
 
     return newModel
 
@@ -145,7 +143,7 @@ if __name__ == '__main__':
                 if GPU:
                     stage2model.cuda()
             else:
-                stage2model = stageTrain_iCaRL(stage2DatasetTrain, stage1replay, stage1model, stage2model, epochs=100)
+                stage2model = stageTrain_iCaRL(stage2DatasetTrain, stage1replay, stage1model, stage2model, epochs=300)
             stage2replay = Common.selectExemplars(stage2DatasetTrain, stage2model, size, stage1replay)
             print("stage2 end")
             if testPerStage:
@@ -164,7 +162,7 @@ if __name__ == '__main__':
                 if GPU:
                     stage3model.cuda()
             else:
-                stage3model = stageTrain_iCaRL(stage3DatasetTrain, stage2replay, stage2model, stage3model, epochs=100)
+                stage3model = stageTrain_iCaRL(stage3DatasetTrain, stage2replay, stage2model, stage3model, epochs=300)
             stage3replay = Common.selectExemplars(stage3DatasetTrain, stage3model, size, stage2replay)
             print("stage3 end")
             if testPerStage:
@@ -184,7 +182,7 @@ if __name__ == '__main__':
                 if GPU:
                     stage4model.cuda()
             else:
-                stage4model = stageTrain_iCaRL(stage4DatasetTrain, stage3replay, stage3model, stage4model, epochs=100)
+                stage4model = stageTrain_iCaRL(stage4DatasetTrain, stage3replay, stage3model, stage4model, epochs=300)
             stage4replay = Common.selectExemplars(stage4DatasetTrain, stage4model, size, stage3replay)
             print("stage4 end")
             if testPerStage:
