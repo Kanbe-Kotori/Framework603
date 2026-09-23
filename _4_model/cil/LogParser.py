@@ -21,11 +21,11 @@ def parse():
     for stage in sorted(stages.keys()):
         data = np.array(stages[stage])
         mean = data.mean()
-        var = data.var()
+        std = data.std()
 
         print(f"{stage}:")
         print(f"  avg = {mean:.2f}%")
-        print(f"  std = {var:.2f}%")
+        print(f"  std = {std:.2f}%")
         print()
 
 

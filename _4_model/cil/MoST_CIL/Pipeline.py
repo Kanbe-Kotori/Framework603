@@ -1,5 +1,7 @@
 import os
 from typing import List, Tuple, Dict, Optional
+
+import numpy
 import torch
 
 import _1_dataloading.WR603RDataManager as WR603R
@@ -10,6 +12,7 @@ import _2_preprocessing.GraphUtils as G
 import _3_processing.dataset.Dataset1D as Dataset
 import _4_model.cil.Common as Common
 from _4_model.cil.MoST_CIL import Function, Model
+import _7_visualization.ConfusionMatrix as CM
 
 GPU: bool = torch.cuda.is_available()
 
@@ -53,7 +56,7 @@ def stageTrain_MoST_CIL(dataset: Dataset.Dataset1D, replayData: Optional[List[Tu
             predict, z, aux = model(feature, y=label, currentStageLabels=currentStageLabels, return_feature=True, return_aux=True)
             lossCE = ceLoss(predict, label)
             lossRoute = Function.groupRoutingLossV2(aux, new_margin=0.5, old_margin=1)
-            lossCon = Function.contrastiveLoss(z, label, temperature=.01)
+            lossCon = Function.contrastiveLoss(z, label, temperature=.001)
             loss = (
                 lossCE
                 + routeRatio * lossRoute
@@ -79,10 +82,7 @@ def stageTrain_MoST_CIL(dataset: Dataset.Dataset1D, replayData: Optional[List[Tu
     return model
 
 
-def stageTest_VCNMC(dataset: Dataset.Dataset1D,
-                    model: torch.nn.Module,
-                    exemplars: List[Tuple[torch.Tensor, int]],
-                    shrink: float = 1e-3):
+def stageTest_VCNMC(dataset: Dataset.Dataset1D, model: torch.nn.Module, exemplars: List[Tuple[torch.Tensor, int]], shrink: float = 1e-3, returnCM=False):
     dataloader = dataset.getLoader(64)
 
     model.eval()
@@ -105,11 +105,9 @@ def stageTest_VCNMC(dataset: Dataset.Dataset1D,
     all_feats = torch.cat(all_feats, dim=0)
     all_labels = torch.tensor(all_labels, device=all_feats.device)
 
-    # 估计全局维度方差
     var = all_feats.var(dim=0, unbiased=False)
     var = var + shrink
 
-    # whitening
     all_feats = all_feats / torch.sqrt(var + 1e-8)
     all_feats = all_feats / (all_feats.norm(dim=1, keepdim=True) + 1e-8)
 
@@ -124,6 +122,11 @@ def stageTest_VCNMC(dataset: Dataset.Dataset1D,
     proto_matrix = torch.stack([class_means[c] for c in class_list], dim=0)
 
     correctCount = 0
+
+    if returnCM:
+        num_classes = len(class_list)
+        matrix = torch.zeros(num_classes, num_classes, dtype=torch.long)
+        label_to_idx = {c: i for i, c in enumerate(class_list)}
 
     for feature, label in dataloader:
         if GPU:
@@ -146,7 +149,21 @@ def stageTest_VCNMC(dataset: Dataset.Dataset1D,
 
         correctCount += (pred_labels == label).sum().item()
 
-    return 100 * correctCount / len(dataset)
+        if returnCM:
+            pred_for_cm = torch.tensor(
+                [label_to_idx[int(p.item())] for p in pred_labels],
+                dtype=torch.long
+            )
+            label_for_cm = torch.tensor(
+                [label_to_idx[int(t.item())] for t in label.detach().cpu()],
+                dtype=torch.long
+            )
+            matrix = CM.updateMatrix(pred_for_cm, label_for_cm, matrix)
+
+    if returnCM:
+        return 100 * correctCount / len(dataset), matrix
+    else:
+        return 100 * correctCount / len(dataset)
 
 
 if __name__ == '__main__':
@@ -165,10 +182,10 @@ if __name__ == '__main__':
     stage3Data = [N.rangeNorm(d, rangeMin, rangeMax, -1, 1) for d in stage3Data]
     stage4Data = [N.rangeNorm(d, rangeMin, rangeMax, -1, 1) for d in stage4Data]
 
-    stage1Data = [D.nOrderDiff(MW.noOverLap(d, 128), 4) for d in stage1Data]
-    stage2Data = [D.nOrderDiff(MW.noOverLap(d, 128), 4) for d in stage2Data]
-    stage3Data = [D.nOrderDiff(MW.noOverLap(d, 128), 4) for d in stage3Data]
-    stage4Data = [D.nOrderDiff(MW.noOverLap(d, 128), 4) for d in stage4Data]
+    stage1Data = [D.nOrderDiff(MW.noOverLap(d, 128), 0) for d in stage1Data]
+    stage2Data = [D.nOrderDiff(MW.noOverLap(d, 128), 0) for d in stage2Data]
+    stage3Data = [D.nOrderDiff(MW.noOverLap(d, 128), 0) for d in stage3Data]
+    stage4Data = [D.nOrderDiff(MW.noOverLap(d, 128), 0) for d in stage4Data]
 
     stage1Dataset = Dataset.SDHandler(stage1Data)
     stage2Dataset = Dataset.SDHandler(stage2Data)
@@ -186,15 +203,18 @@ if __name__ == '__main__':
 
     testPerStage: bool = False
     loadFromFile: bool = True
+    outputCM: bool = True
 
-    for times in range(10):
+    CM = numpy.zeros(11, 11)
+    for times in range(10):  # range(10):
         print(times)
-        filePath = '../result/model/most-3222-routelossV2-100/{}'.format(times)
+        filePath = '../result/model/MoST-CIL/{}'.format(times)
         if not os.path.exists(filePath):
             os.makedirs(filePath)
 
         print("stage1 start")
-        stage1model = Model.MoST_CIL(18, 5, 5, G.degreeNorm(WR603R.getAdjMatrix()), initExperts=3)
+        stage1model = Model.MoST_CIL(18, 1, 5, G.degreeNorm(WR603R.getAdjMatrix()), initExperts=3)
+        # stage1model = ModelV2.MoST_CIL(18, 1, 5, initExperts=3)
         if loadFromFile:
             stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
             if GPU:
@@ -204,7 +224,6 @@ if __name__ == '__main__':
         stage1replay = Common.selectExemplars(stage1DatasetTrain, stage1model, 100, None)
         print("stage1 end")
         print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage1model)))
-        # print('stage1 data test correct rate: {:.2f}%'.format(stageTest_VCNMC(stage1DatasetTest, stage1model, stage1replay)))
         if not loadFromFile:
             torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
         torch.cuda.empty_cache()
@@ -217,7 +236,7 @@ if __name__ == '__main__':
             if GPU:
                 stage2model.cuda()
         else:
-            stage2model = stageTrain_MoST_CIL(stage2DatasetTrain, stage1replay, stage2model, [5, 6], epochs=300, routeRatio=1, conRatio=0.1)
+            stage2model = stageTrain_MoST_CIL(stage2DatasetTrain, stage1replay, stage2model, [5, 6], epochs=300, routeRatio=0.2, conRatio=0.1)
         stage2replay = Common.selectExemplars(stage2DatasetTrain, stage2model, 100, stage1replay)
         print("stage2 end")
         if testPerStage:
@@ -237,7 +256,7 @@ if __name__ == '__main__':
             if GPU:
                 stage3model.cuda()
         else:
-            stage3model = stageTrain_MoST_CIL(stage3DatasetTrain, stage2replay, stage3model, [7, 8], epochs=300, routeRatio=1, conRatio=0.1)
+            stage3model = stageTrain_MoST_CIL(stage3DatasetTrain, stage2replay, stage3model, [7, 8], epochs=300, routeRatio=0.2, conRatio=0.01)
         stage3replay = Common.selectExemplars(stage3DatasetTrain, stage3model, 100, stage2replay)
         print("stage3 end")
         if testPerStage:
@@ -247,7 +266,7 @@ if __name__ == '__main__':
         else:
             print('stage3 data test correct rate: {:.2f}%'.format(stageTest_VCNMC(stage3DatasetTestAll, stage3model, stage3replay)))
         if not loadFromFile:
-            torch.save(stage3model.state_dict(), os.path.join(filePath, 'stage3.pkl'))
+            torch.save(stage3model.state_dict(), os.path.join(filePath, 'stage3-4.pkl'))
         torch.cuda.empty_cache()
 
         print("stage4 start")
@@ -258,7 +277,7 @@ if __name__ == '__main__':
             if GPU:
                 stage4model.cuda()
         else:
-            stage4model = stageTrain_MoST_CIL(stage4DatasetTrain, stage3replay, stage4model, [9, 10], epochs=300, routeRatio=1, conRatio=0.1)
+            stage4model = stageTrain_MoST_CIL(stage4DatasetTrain, stage3replay, stage4model, [9, 10], epochs=300, routeRatio=0.2, conRatio=0.1)
         stage4replay = Common.selectExemplars(stage4DatasetTrain, stage4model, 100, stage3replay)
         print("stage4 end")
         if testPerStage:
@@ -267,7 +286,16 @@ if __name__ == '__main__':
             print('stage3 data test correct rate: {:.2f}%'.format(stageTest_VCNMC(stage3DatasetTest, stage4model, stage4replay)))
             print('stage4 data test correct rate: {:.2f}%'.format(stageTest_VCNMC(stage4DatasetTest, stage4model, stage4replay)))
         else:
-            print('stage4 data test correct rate: {:.2f}%'.format(stageTest_VCNMC(stage4DatasetTestAll, stage4model, stage4replay)))
+            result = stageTest_VCNMC(stage4DatasetTestAll, stage4model, stage4replay, returnCM=outputCM)
+            if outputCM:
+                CM += result[1]
+                acc = result[0]
+            else:
+                acc = result
+            print('stage4 data test correct rate: {:.2f}%'.format(acc))
         if not loadFromFile:
             torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
         torch.cuda.empty_cache()
+
+    if outputCM:
+        print(CM)

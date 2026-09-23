@@ -79,7 +79,7 @@ def stageTrain_DER(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[t
     model.train()
     ceLoss = torch.nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=5e-4)
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [int(epochs * 0.25), int(epochs * 0.5), int(epochs * 0.75)], gamma=0.5)
+    # scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [int(epochs * 0.25), int(epochs * 0.5), int(epochs * 0.75)], gamma=0.5)
     if GPU:
         model.cuda()
         ceLoss.cuda()
@@ -138,7 +138,7 @@ def stageTrain_DER(dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[t
         if printInfo and epoch % 10 == 0:
             print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(dataset)))
             print('loss: {:.3f}, {:.3f}+{:.3f}'.format(lossCount1, lossCount2, lossCount3))
-        scheduler.step()
+        # scheduler.step()
 
     return model
 
@@ -164,6 +164,11 @@ if __name__ == '__main__':
     stage3Data = [D.nOrderDiff(MW.noOverLap(d, 128), 4) for d in stage3Data]
     stage4Data = [D.nOrderDiff(MW.noOverLap(d, 128), 4) for d in stage4Data]
 
+    # stage1Data = [MW.noOverLap(d, 128) for d in stage1Data]
+    # stage2Data = [MW.noOverLap(d, 128) for d in stage2Data]
+    # stage3Data = [MW.noOverLap(d, 128) for d in stage3Data]
+    # stage4Data = [MW.noOverLap(d, 128) for d in stage4Data]
+
     stage1Dataset = Dataset.SDHandler(stage1Data)
     stage2Dataset = Dataset.SDHandler(stage2Data)
     stage3Dataset = Dataset.SDHandler(stage3Data)
@@ -181,21 +186,23 @@ if __name__ == '__main__':
     stage4DatasetTestAll = Dataset.merge(stage3DatasetTestAll, stage4DatasetTest)
 
     testPerStage: bool = False
-    loadFromFile: bool = False
+    loadFromFile: bool = True
+    outputCM: bool = True
 
-    seeds = [19260817 + i for i in range(10)]
-
+    # seeds = [19260817 + i for i in range(10)]
+    matrix = torch.zeros([11, 11], dtype=torch.long)
     for times in range(10):
-        setSeed(seeds[times])
+        # setSeed(seeds[times])
+        # print('seed: {}'.format(seeds[times]))
         print(times)
-        print('seed: {}'.format(seeds[times]))
 
-        filePath = './result/model/der-stdgcn-100/{}'.format(times)
+        filePath = './result/model/DER++/{}'.format(times)
         if not os.path.exists(filePath):
             os.makedirs(filePath)
 
         print("stage1 start")
         stage1model = STDGCN.STDGCN(18, 5, 5, G.degreeNorm(WR603R.getAdjMatrix()))
+        # stage1model = DBL.CWCNN(outputType=5)
         if loadFromFile:
             stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
             if GPU:
@@ -215,7 +222,7 @@ if __name__ == '__main__':
             if GPU:
                 stage2model.cuda()
         else:
-            stage2model = stageTrain_DER(stage2DatasetTrain, stage1replay, stage2model, epochs=100, ratio=0.01, replayRatio=1.0, printInfo=True)
+            stage2model = stageTrain_DER(stage2DatasetTrain, stage1replay, stage2model, epochs=300, ratio=0.01, replayRatio=1.0, printInfo=True)
             stage2replay = selectExemplars_DER(stage2DatasetTrain, stage2model, 100, stage1replay)
         print("stage2 end")
         if testPerStage:
@@ -233,7 +240,7 @@ if __name__ == '__main__':
             if GPU:
                 stage3model.cuda()
         else:
-            stage3model = stageTrain_DER(stage3DatasetTrain, stage2replay, stage3model, epochs=100, ratio=0.01, replayRatio=1.0, printInfo=True)
+            stage3model = stageTrain_DER(stage3DatasetTrain, stage2replay, stage3model, epochs=300, ratio=0.01, replayRatio=1.0, printInfo=True)
             stage3replay = selectExemplars_DER(stage3DatasetTrain, stage3model, 100, stage2replay)
         print("stage3 end")
         if testPerStage:
@@ -252,7 +259,7 @@ if __name__ == '__main__':
             if GPU:
                 stage4model.cuda()
         else:
-            stage4model = stageTrain_DER(stage4DatasetTrain, stage3replay, stage4model, epochs=100, ratio=0.01, replayRatio=1.0, printInfo=True)
+            stage4model = stageTrain_DER(stage4DatasetTrain, stage3replay, stage4model, epochs=300, ratio=0.01, replayRatio=1.0, printInfo=True)
             stage4replay = selectExemplars_DER(stage4DatasetTrain, stage4model, 100, stage3replay)
         print("stage4 end")
         if testPerStage:
@@ -261,6 +268,15 @@ if __name__ == '__main__':
             print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTest, stage4model)))
             print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTest, stage4model)))
         else:
-            print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTestAll, stage4model)))
+            result = Common.stageTest(stage4DatasetTestAll, stage4model, returnCM=outputCM)
+            if outputCM:
+                matrix += result[1]
+                acc = result[0]
+            else:
+                acc = result
+            print('stage4 data test correct rate: {:.2f}%'.format(acc))
         if not loadFromFile:
             torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
+
+    if outputCM:
+        print(matrix)

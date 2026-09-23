@@ -140,8 +140,7 @@ def getClassPrior(dataset: Dataset.Dataset1D, numClass: int):
     return prior
 
 
-def prototypeLoss(features: torch.Tensor, labels: torch.Tensor, prototypes: torch.Tensor,
-                  classPrior: torch.Tensor, tau: float = 0.07):
+def prototypeLoss(features: torch.Tensor, labels: torch.Tensor, prototypes: torch.Tensor, classPrior: torch.Tensor, tau: float = 0.07):
     features = F.normalize(features, dim=1)
     prototypes = F.normalize(prototypes.to(features.device), dim=1)
 
@@ -152,8 +151,7 @@ def prototypeLoss(features: torch.Tensor, labels: torch.Tensor, prototypes: torc
     return F.cross_entropy(logits / tau, labels)
 
 
-def supervisedContrastiveLoss(features: torch.Tensor, labels: torch.Tensor,
-                              temperature: float = 0.07, eps: float = 1e-8):
+def supervisedContrastiveLoss(features: torch.Tensor, labels: torch.Tensor, temperature: float = 0.07, eps: float = 1e-8):
     device = features.device
     labels = labels.view(-1, 1)
 
@@ -204,7 +202,7 @@ def stageTrain_WAPCN(
     dataset: Dataset.Dataset1D, replayData: Optional[List[Tuple[torch.Tensor, int]]],
     oldModel: Optional[torch.nn.Module], newModel: torch.nn.Module, prototypes: torch.Tensor,
     epochs: int = 300, T=1, ratio=1, lr=0.001, tau=0.07,
-    protoRatio=1.0, conRatio=0.05, printInfo=False
+    protoRatio=1.0, conRatio=0.05, printInfo=True
 ):
     if replayData is not None:
         replayDataset = Dataset.TensorHandler(replayData)
@@ -317,8 +315,10 @@ if __name__ == '__main__':
 
     testPerStage: bool = False
     loadFromFile: bool = True
+    outputCM: bool = True
     exemplarSize = [100]
 
+    matrix = torch.zeros([11, 11], dtype=torch.long)
     for size in exemplarSize:
         for times in range(10):
             print(times)
@@ -330,7 +330,7 @@ if __name__ == '__main__':
             stage1model = STDGCN.STDGCN(18, 5, 5, G.degreeNorm(WR603R.getAdjMatrix()))
             featureDim = stage1model.output.in_features
             stage1prototypes = initPrototypes(5, featureDim, seed=19260817 + times)
-            stage1prototypes = assignPrototypes(stage1DatasetTrain, stage1model, stage1prototypes, [0, 1, 2, 3, 4], printInfo=True)
+            stage1prototypes = assignPrototypes(stage1DatasetTrain, stage1model, stage1prototypes, [0, 1, 2, 3, 4], printInfo=not loadFromFile)
             if loadFromFile:
                 stage1model.load_state_dict(torch.load(os.path.join(filePath, 'stage1.pkl')))
                 if GPU:
@@ -339,7 +339,7 @@ if __name__ == '__main__':
                 stage1model = stageTrain_WAPCN(stage1DatasetTrain, None, None, stage1model, stage1prototypes, epochs=300)
             stage1replay = Common.selectExemplars(stage1DatasetTrain, stage1model, size, None)
             print("stage1 end")
-            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage1model)))
+            print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage1DatasetTest, stage1model, stage1replay)))
             if not loadFromFile:
                 torch.save(stage1model.state_dict(), os.path.join(filePath, 'stage1.pkl'))
             torch.cuda.empty_cache()
@@ -347,7 +347,7 @@ if __name__ == '__main__':
             print("stage2 start")
             stage2model = Common.expandModel(stage1model, 2)
             stage2prototypes = expandPrototypes(stage1prototypes, 2, seed=19260817 + times)
-            stage2prototypes = assignPrototypes(stage2DatasetTrain, stage2model, stage2prototypes, [5, 6], printInfo=True)
+            stage2prototypes = assignPrototypes(stage2DatasetTrain, stage2model, stage2prototypes, [5, 6], printInfo=not loadFromFile)
             if loadFromFile:
                 stage2model.load_state_dict(torch.load(os.path.join(filePath, 'stage2.pkl')))
                 if GPU:
@@ -361,7 +361,7 @@ if __name__ == '__main__':
                 print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage2model)))
                 print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTest, stage2model)))
             else:
-                print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTestAll, stage2model)))
+                print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage2DatasetTestAll, stage2model, stage2replay)))
             if not loadFromFile:
                 torch.save(stage2model.state_dict(), os.path.join(filePath, 'stage2.pkl'))
             torch.cuda.empty_cache()
@@ -369,7 +369,7 @@ if __name__ == '__main__':
             print("stage3 start")
             stage3model = Common.expandModel(stage2model, 2)
             stage3prototypes = expandPrototypes(stage2prototypes, 2, seed=19260817 + times)
-            stage3prototypes = assignPrototypes(stage3DatasetTrain, stage3model, stage3prototypes, [7, 8], printInfo=True)
+            stage3prototypes = assignPrototypes(stage3DatasetTrain, stage3model, stage3prototypes, [7, 8], printInfo=not loadFromFile)
             if loadFromFile:
                 stage3model.load_state_dict(torch.load(os.path.join(filePath, 'stage3.pkl')))
                 if GPU:
@@ -384,7 +384,7 @@ if __name__ == '__main__':
                 print('stage2 data test correct rate: {:.2f}%'.format(Common.stageTest(stage2DatasetTest, stage3model)))
                 print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTest, stage3model)))
             else:
-                print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTestAll, stage3model)))
+                print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage3DatasetTestAll, stage3model, stage3replay)))
             if not loadFromFile:
                 torch.save(stage3model.state_dict(), os.path.join(filePath, 'stage3.pkl'))
             torch.cuda.empty_cache()
@@ -392,7 +392,7 @@ if __name__ == '__main__':
             print("stage4 start")
             stage4model = Common.expandModel(stage3model, 2)
             stage4prototypes = expandPrototypes(stage3prototypes, 2, seed=19260817 + times)
-            stage4prototypes = assignPrototypes(stage4DatasetTrain, stage4model, stage4prototypes, [9, 10], printInfo=True)
+            stage4prototypes = assignPrototypes(stage4DatasetTrain, stage4model, stage4prototypes, [9, 10], printInfo=not loadFromFile)
             if loadFromFile:
                 stage4model.load_state_dict(torch.load(os.path.join(filePath, 'stage4.pkl')))
                 if GPU:
@@ -408,7 +408,16 @@ if __name__ == '__main__':
                 print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTest, stage4model)))
                 print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTest, stage4model)))
             else:
-                print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTestAll, stage4model)))
+                result = Common.stageTest_NMC(stage4DatasetTestAll, stage4model, stage4replay, returnCM=outputCM)
+                if outputCM:
+                    matrix += result[1]
+                    acc = result[0]
+                else:
+                    acc = result
+                print('stage4 data test correct rate: {:.2f}%'.format(acc))
             if not loadFromFile:
                 torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
             torch.cuda.empty_cache()
+
+    if outputCM:
+        print(matrix)

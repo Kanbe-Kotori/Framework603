@@ -26,7 +26,7 @@ def stageTrain(dataset: Dataset.Dataset1D, oldModel: Optional[torch.nn.Module], 
     ceLoss = torch.nn.CrossEntropyLoss()
     kdLoss = torch.nn.KLDivLoss(reduction="batchmean")
     optimizer = torch.optim.Adam(newModel.parameters(), lr=lr, weight_decay=5e-4)
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [int(epochs*0.25), int(epochs*0.5), int(epochs*0.75)], gamma=0.5)
+    # scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [int(epochs*0.25), int(epochs*0.5), int(epochs*0.75)], gamma=0.5)
 
     if GPU:
         if oldModel is not None:
@@ -62,7 +62,7 @@ def stageTrain(dataset: Dataset.Dataset1D, oldModel: Optional[torch.nn.Module], 
         if epoch % 10 == 0:
             print('epoch {} correct rate: {:.2f}%'.format(epoch, 100 * correctCount / len(dataset)))
             print('loss: {:.3f}+{:.3f}'.format(lossCount1, lossCount2 * ratio))
-        scheduler.step()
+        # scheduler.step()
 
     return newModel
 
@@ -104,10 +104,12 @@ if __name__ == '__main__':
 
     testPerStage: bool = False
     loadFromFile: bool = True
+    outputCM: bool = True
 
+    matrix = torch.zeros([11, 11], dtype=torch.long)
     for times in range(10):
         print(times)
-        filePath = './result/model/lwf-stdgcn/{}'.format(times)
+        filePath = './result/model/LwF/{}'.format(times)
         if not os.path.exists(filePath):
             os.makedirs(filePath)
 
@@ -131,7 +133,7 @@ if __name__ == '__main__':
             if GPU:
                 stage2model.cuda()
         else:
-            stage2model = stageTrain(stage2DatasetTrain, stage1model, stage2model, epochs=100, ratio=2)
+            stage2model = stageTrain(stage2DatasetTrain, stage1model, stage2model, epochs=300, ratio=1)
         print("stage2 end")
         if testPerStage:
             print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage2model)))
@@ -148,7 +150,7 @@ if __name__ == '__main__':
             if GPU:
                 stage3model.cuda()
         else:
-            stage3model = stageTrain(stage3DatasetTrain, stage2model, stage3model, epochs=100, ratio=2)
+            stage3model = stageTrain(stage3DatasetTrain, stage2model, stage3model, epochs=300, ratio=1)
         print("stage3 end")
         if testPerStage:
             print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage3model)))
@@ -166,7 +168,7 @@ if __name__ == '__main__':
             if GPU:
                 stage4model.cuda()
         else:
-            stage4model = stageTrain(stage4DatasetTrain, stage3model, stage4model, epochs=100, ratio=2)
+            stage4model = stageTrain(stage4DatasetTrain, stage3model, stage4model, epochs=300, ratio=1)
         print("stage4 end")
         if testPerStage:
             print('stage1 data test correct rate: {:.2f}%'.format(Common.stageTest(stage1DatasetTest, stage4model)))
@@ -174,6 +176,15 @@ if __name__ == '__main__':
             print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest(stage3DatasetTest, stage4model)))
             print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTest, stage4model)))
         else:
-            print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest(stage4DatasetTestAll, stage4model)))
+            result = Common.stageTest(stage4DatasetTestAll, stage4model, returnCM=outputCM)
+            if outputCM:
+                matrix += result[1]
+                acc = result[0]
+            else:
+                acc = result
+            print('stage4 data test correct rate: {:.2f}%'.format(acc))
         if not loadFromFile:
             torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
+
+    if outputCM:
+        print(matrix)

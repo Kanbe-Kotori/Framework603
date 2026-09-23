@@ -126,13 +126,15 @@ if __name__ == '__main__':
 
     testPerStage: bool = False
     loadFromFile: bool = True
+    outputCM: bool = True
     exemplarSize = [100]
-    exemplarFunc = Common.selectExemplars
+    exemplarFunc = Common.selectExemplarsHerdingEuclidean
 
+    matrix = torch.zeros([11, 11], dtype=torch.long)
     for size in exemplarSize:
         for times in range(10):
             print(times)
-            filePath = './result/model/icarl-stdgcn-{}/{}'.format(size, times)
+            filePath = './result/model/iCaRL-Fix-Euc/{}'.format(times)
             if not os.path.exists(filePath):
                 os.makedirs(filePath)
 
@@ -206,7 +208,16 @@ if __name__ == '__main__':
                 print('stage3 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage3DatasetTest, stage4model, stage4replay)))
                 print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage4DatasetTest, stage4model, stage4replay)))
             else:
-                print('stage4 data test correct rate: {:.2f}%'.format(Common.stageTest_NMC(stage4DatasetTestAll, stage4model, stage4replay)))
+                result = Common.stageTest_NMC(stage4DatasetTestAll, stage4model, stage4replay, returnCM=outputCM)
+                if outputCM:
+                    matrix += result[1]
+                    acc = result[0]
+                else:
+                    acc = result
+                print('stage4 data test correct rate: {:.2f}%'.format(acc))
             if not loadFromFile:
                 torch.save(stage4model.state_dict(), os.path.join(filePath, 'stage4.pkl'))
             torch.cuda.empty_cache()
+
+    if outputCM:
+        print(matrix)
