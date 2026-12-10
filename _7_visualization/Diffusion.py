@@ -2,40 +2,18 @@ import numpy as np
 from PIL import Image
 
 
-# ============================================================
-# 在这里直接设置参数
-# ============================================================
-
-INPUT_PATH = "input.jpg"          # 输入图片
-OUTPUT_PATH = "render/diffusion.png"        # 输出图片
-
-STEP = 500                        # 扩散步数：0 ~ 1000
-
-MODE = "gray"                     # "gray" = 黑白
-                                  # "rgb"  = 彩色
-
-SEED = 42                         # 随机种子
-                                  # 设置为 None 则每次噪声不同
-
-
-# ============================================================
-# 经典 DDPM 参数
-# ============================================================
+STEP = 199
+INPUT_PATH = "../_3_processing/CWT_CWRU/9/40.png"
+OUTPUT_PATH = f"render/diffusion_{STEP}.png"
+MODE = "gray"
+SEED = 42
 
 T = 1000
-
 BETA_START = 1e-4
 BETA_END = 0.02
 
 
 def get_alpha_bars():
-    """
-    经典 DDPM linear beta schedule
-
-    beta_1 = 0.0001
-    beta_T = 0.02
-    T = 1000
-    """
 
     betas = np.linspace(
         BETA_START,
@@ -52,10 +30,6 @@ def get_alpha_bars():
 
 
 def load_image(path, mode):
-    """
-    加载图片，并转换到 [-1, 1]
-    """
-
     img = Image.open(path)
 
     if mode == "gray":
@@ -81,17 +55,6 @@ def load_image(path, mode):
 
 
 def forward_diffusion(x0, step, alpha_bars, rng):
-    """
-    DDPM 前向扩散：
-
-    x_t =
-        sqrt(alpha_bar_t) * x_0
-        +
-        sqrt(1 - alpha_bar_t) * epsilon
-
-    epsilon ~ N(0, I)
-    """
-
     if step == 0:
         return x0.copy()
 
@@ -111,10 +74,6 @@ def forward_diffusion(x0, step, alpha_bars, rng):
 
 
 def save_image(x, path, mode):
-    """
-    将 diffusion 结果保存成普通图片
-    """
-
     # [-1,1] -> [0,1]
     x = (x + 1.0) / 2.0
 
@@ -133,10 +92,6 @@ def save_image(x, path, mode):
     img.save(path)
 
 
-# ============================================================
-# 主程序
-# ============================================================
-
 if __name__ == "__main__":
 
     # 检查 step
@@ -145,34 +100,12 @@ if __name__ == "__main__":
             f"STEP 必须在 0 ~ {T} 之间"
         )
 
-    # 随机数生成器
     rng = np.random.default_rng(SEED)
-
-    # 获取经典 DDPM schedule
     alpha_bars = get_alpha_bars()
+    x0 = load_image(INPUT_PATH, MODE)
+    xt = forward_diffusion(x0, STEP, alpha_bars, rng)
+    save_image(xt, OUTPUT_PATH, MODE)
 
-    # 读取原图
-    x0 = load_image(
-        INPUT_PATH,
-        MODE
-    )
-
-    # diffusion 加噪
-    xt = forward_diffusion(
-        x0,
-        STEP,
-        alpha_bars,
-        rng
-    )
-
-    # 保存结果
-    save_image(
-        xt,
-        OUTPUT_PATH,
-        MODE
-    )
-
-    # 输出当前参数
     if STEP == 0:
         alpha_bar = 1.0
     else:
